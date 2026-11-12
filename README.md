@@ -1,6 +1,6 @@
 # Decky-musiczzz
 
-Steam Deck 游戏模式的音乐插件，由“每次醒来”维护。此项目将 QPlayer 的音乐播放能力移植到 Decky Loader。
+Steam Deck 游戏模式的音乐插件。此项目将 QPlayer 的音乐播放能力移植到 Decky Loader。
 
 ## 功能
 

@@ -1,6 +1,6 @@
 # Decky-musiczzz
 
-A music plugin for Steam Deck Gaming Mode, maintained by 每次醒来. It ports QPlayer playback features to Decky Loader.
+A music plugin for Steam Deck Gaming Mode. It ports QPlayer playback features to Decky Loader.
 
 ## Features
 
