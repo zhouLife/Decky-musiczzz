@@ -1,4 +1,5 @@
-import { ButtonItem, Focusable, TextField } from "@decky/ui";
+import { openFilePicker, FileSelectionType } from "@decky/api";
+import { ButtonItem, Focusable } from "@decky/ui";
 import { useEffect, useState } from "react";
 
 import { Song, api } from "../api";
@@ -7,6 +8,7 @@ import { SongRows, songListStyle } from "../ui/SongRow";
 import { theme } from "../ui/theme";
 
 const ROOTS_KEY = "qplayer-local-roots";
+const MAX_ROOTS = 32;
 
 function loadRoots(): string[] {
   try {
@@ -19,7 +21,6 @@ function loadRoots(): string[] {
 
 export function LocalLibrary() {
   const [roots, setRoots] = useState(loadRoots);
-  const [input, setInput] = useState("");
   const [songs, setSongs] = useState<Song[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -43,48 +44,49 @@ export function LocalLibrary() {
     }
   }
 
-  function addRoot() {
-    const path = input.trim();
-    if (!path) {
-      setNotice(t("localEnterPath"));
+  async function addRoot() {
+    if (roots.length >= MAX_ROOTS) {
+      setNotice(t("localFolderLimit"));
       return;
     }
+    try {
+      const selected = await openFilePicker(
+        FileSelectionType.FOLDER,
+        roots[roots.length - 1] || "/home/deck",
+        false,
+        true,
+      );
+      const path = selected.realpath || selected.path;
+      if (!path) return;
     if (roots.includes(path)) {
       setNotice(t("localFolderExists"));
       return;
     }
     setRoots((current) => [...current, path]);
-    setInput("");
-    setNotice(t("localFolderAdded"));
+      setNotice(`${t("localFolderEnabled")}: ${path}`);
+    } catch {
+      // Closing the native Decky picker is a normal cancel action.
+    }
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0, minHeight: 0, flexGrow: 1 }}>
       <div style={{ color: theme.textDim }}>{t("localPathHint")}</div>
-      <Focusable style={{ flexShrink: 0 }}>
-        <TextField
-          value={input}
-          onChange={(event) => {
-            setInput(event.target.value);
-            setNotice("");
-          }}
-          {...({ placeholder: t("localPathPlaceholder") } as object)}
-        />
-      </Focusable>
-      <ButtonItem layout="below" onClick={addRoot}>
+      <ButtonItem layout="below" onClick={() => void addRoot()} disabled={roots.length >= MAX_ROOTS}>
         {t("addFolder")}
       </ButtonItem>
       {notice && <div style={{ color: theme.textDim }}>{notice}</div>}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", maxHeight: "5rem", overflowY: "auto", flexShrink: 0 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", maxHeight: "7rem", overflowY: "auto", flexShrink: 0 }}>
         {roots.map((root) => (
           <Focusable
             key={root}
-            onClick={() => setRoots((current) => current.filter((item) => item !== root))}
+            onActivate={() => setRoots((current) => current.filter((item) => item !== root))}
             onSecondaryButton={() => setRoots((current) => current.filter((item) => item !== root))}
             onSecondaryActionDescription={t("removeFolder")}
-            style={{ padding: "0.2rem 0.55rem", borderRadius: theme.radius, background: "rgba(255,255,255,0.06)", color: theme.text, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.35rem 0.55rem", borderRadius: theme.radius, background: "rgba(255,255,255,0.06)", color: theme.text, maxWidth: "100%", overflow: "hidden" }}
           >
-            {root}
+            <span style={{ color: "#8fd694", flexShrink: 0 }}>✓ {t("localEnabled")}</span>
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{root}</span>
           </Focusable>
         ))}
       </div>
