@@ -7,7 +7,7 @@
 //   - 歌词跟随用「对歌词容器 ref 直接设 scrollTop」,绝不碰外层容器。
 
 import { DialogButton, Focusable, GamepadButton } from "@decky/ui";
-import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useAsync } from "../ui/useAsync";
 import { activeLineIndex, startedLineIndex } from "../ui/lyricActive";
@@ -123,8 +123,8 @@ export function NowPlaying({ comments = false }: { comments?: boolean }) {
   const { current, playing, posSec, wallMs, scrubTarget, mode, queueMode, volume } = usePlayer();
   const initialFocus = usePageAutoFocus();
   const [pane, setPane] = useState<"lyric" | "comments">("lyric");
-  // 播放时定时刷新(驱动歌词滚动/逐字);暂停不跑,窗口失焦跳过(见 usePlayingTick)
-  const tickRef = usePlayingTick<HTMLDivElement>(playing, 300);
+  // 歌词页半秒刷新以保留逐字高亮;热评不需要高频时钟,降到 1 秒。
+  const tickRef = usePlayingTick<HTMLDivElement>(playing, pane === "lyric" ? 500 : 1000);
 
   // 换曲回到歌词面(热评是"当前曲"语境)
   useEffect(() => setPane("lyric"), [current?.id]);
@@ -333,7 +333,7 @@ function LyricView({ lyric, posMs }: { lyric: Lyric | null; posMs: number }) {
             anchor={i === anchor}
             anchorRef={anchorRef}
             wordByWord={lyric.word_by_word}
-            posMs={posMs}
+            posMs={i === active && lyric.word_by_word ? posMs : 0}
           />
         ))
       )}
@@ -341,7 +341,7 @@ function LyricView({ lyric, posMs }: { lyric: Lyric | null; posMs: number }) {
   );
 }
 
-function LyricRow({
+const LyricRow = memo(function LyricRow({
   line,
   active,
   anchor,
@@ -376,7 +376,7 @@ function LyricRow({
       )}
     </div>
   );
-}
+});
 
 // 当前行:逐字模式下已唱出的字用蓝色(渐进填充),未唱到的用常规色;非当前行灰。
 function LineText({

@@ -82,8 +82,8 @@ export function RadioPage() {
 export function Immersive({ title, trash }: { title: string; trash: boolean }) {
   const { current, playing, posSec, wallMs, queueMode } = usePlayer();
   const [liked, setLiked] = useState(false); // 会话级真实红心态(bridge like_state)
-  // 同 NowPlaying:播放时定时刷新进度,窗口失焦跳过(见 usePlayingTick)
-  const tickRef = usePlayingTick<HTMLDivElement>(playing, 500);
+  // 纯进度显示不需要高频刷新;窗口失焦/隐藏时由 usePlayingTick 暂停更新。
+  const tickRef = usePlayingTick<HTMLDivElement>(playing, 1000);
 
   // 换曲/重进:拉当前曲红心态点亮(bridge 持有红心集合,启动 / 登录 / 切源后从服务器补种)
   useEffect(() => {

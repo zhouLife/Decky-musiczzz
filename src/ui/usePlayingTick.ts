@@ -14,7 +14,7 @@ export function usePlayingTick<T extends Element>(playing: boolean, intervalMs: 
     if (!playing) return;
     const id = setInterval(() => {
       const doc = ref.current?.ownerDocument;
-      if (!doc || doc.hasFocus()) tick((x) => x + 1);
+      if (!doc || (doc.visibilityState === "visible" && doc.hasFocus())) tick((x) => x + 1);
     }, intervalMs);
     return () => clearInterval(id);
   }, [playing, intervalMs]);

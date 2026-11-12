@@ -5,9 +5,14 @@ type TimedLine = { t_ms: number; end_ms?: number };
 
 /** 最后一个已开始的行(滚动锚点,间奏中仍停在上一句);都未开始为 -1。lines 须按 t_ms 升序。 */
 export function startedLineIndex(lines: readonly TimedLine[], posMs: number): number {
-  let started = -1;
-  for (let i = 0; i < lines.length && lines[i].t_ms <= posMs; i++) started = i;
-  return started;
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (lines[middle].t_ms <= posMs) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
 }
 
 /**
