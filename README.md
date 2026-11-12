@@ -5,7 +5,7 @@ Steam Deck 游戏模式的音乐插件。此项目将 QPlayer 的音乐播放能
 ## 功能
 
 - QQ 音乐与网易云音乐。
-- Steam Deck 本机目录、microSD/TF 卡，以及 SteamOS 已挂载的 NAS 音乐目录。
+- Steam Deck 本机、microSD/TF 卡以及已挂载 NAS 的本地音乐；使用 Decky 原生文件夹选择器选目录，支持添加多个路径。
 - 中文和英文界面：根据 SteamOS/Decky WebView 提供的系统语言自动选择，中文环境显示简体中文，其余环境显示英文。
 
 本地曲库当前按文件名显示歌曲，不读取音频标签或封面。NAS 必须先挂载到 SteamOS 可访问的目录。Spotify、Apple Music、Deezer、SoundCloud 和 YouTube 尚未移植。

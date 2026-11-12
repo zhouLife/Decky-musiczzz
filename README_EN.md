@@ -5,7 +5,7 @@ A music plugin for Steam Deck Gaming Mode. It ports QPlayer playback features to
 ## Features
 
 - QQ Music and NetEase Cloud Music.
-- Music from Steam Deck folders, microSD cards, and NAS folders mounted and accessible in SteamOS.
+- Local music from Steam Deck folders, microSD cards, and NAS folders mounted in SteamOS. Select folders with Decky's native folder picker and add multiple paths.
 - Simplified Chinese and English UI, selected automatically from the system/WebView language.
 
 Local tracks currently use file names as titles and do not read embedded tags or cover art. Mount NAS shares in SteamOS before adding their paths. Spotify, Apple Music, Deezer, SoundCloud, and YouTube have not been ported yet.
