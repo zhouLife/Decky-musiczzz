@@ -1,0 +1,35 @@
+{
+  "name": "decky-musiczzz",
+  "version": "0.1.0",
+  "description": "Steam Deck Game Mode music player ported from QPlayer",
+  "type": "module",
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "build": "rollup -c",
+    "watch": "rollup -c -w",
+    "test:ui": "node --test tests/*.test.mjs",
+    "test:focus": "node --test tests/pageFocus.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "lint": "tsc --noEmit && prettier --check ."
+  },
+  "pnpm": {
+    "overrides": {
+      "@rollup/plugin-commonjs": "^29.0.3",
+      "rollup-plugin-delete": "^3.0.2"
+    }
+  },
+  "dependencies": {
+    "@decky/api": "^1.1.3",
+    "@decky/ui": "^4.12.0",
+    "react-icons": "^5.7.0"
+  },
+  "devDependencies": {
+    "@decky/rollup": "^1.0.2",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "prettier": "^3.9.6",
+    "rollup": "^4.62.4",
+    "typescript": "^7.0.2"
+  }
+}
