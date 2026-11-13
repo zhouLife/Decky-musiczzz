@@ -300,7 +300,7 @@ export type ProviderEvent = {
   type: "error";
   data: { code: string; message: string };
 };
-export type LocalLibraryProgress = { mode: "index" | "covers" | "lyrics"; phase: string; completed: number; total: number; matched: number };
+export type LocalLibraryProgress = { mode: "index" | "covers" | "lyrics"; phase: string; completed: number; total: number; matched: number; current?: string };
 
 // 来自 Decky event bus 的是 unknown,先 guard 形状再交给组件,畸形事件直接忽略,不崩 UI。
 function isFiniteNumber(value: unknown): value is number {

@@ -172,10 +172,21 @@ export function LocalLibrary() {
       {busy && busyAction === mode ? t("loading") : t(mode === "index" ? "scanMusic" : mode === "covers" ? "fetchCovers" : "fetchLyrics")}
         </Focusable>)}
       </div>
-      {busy && progress && progress.mode !== "index" && <div style={{ color: theme.textDim, fontSize: "0.82em" }}>
-        {t("metadataProgress").replace("{phase}", progress.phase === "international" ? t("metadataInternational") : progress.phase === "scan" ? t("metadataLocal") : progress.phase === "ncm" ? t("metadataNcm") : progress.phase === "qq" ? t("metadataQq") : progress.phase)}
-        {progress.total ? ` · ${Math.min(progress.completed, progress.total)}/${progress.total}` : ""} · {t("metadataMatched").replace("{count}", String(progress.matched))}
-      </div>}
+      {busy && progress && progress.mode !== "index" && (() => {
+        const pct = progress.total ? Math.round((Math.min(progress.completed, progress.total) / progress.total) * 100) : 0;
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+            <div style={{ color: theme.textDim, fontSize: "0.82em" }}>
+              {t("metadataProgress").replace("{phase}", progress.phase === "international" ? t("metadataInternational") : progress.phase === "scan" ? t("metadataLocal") : progress.phase === "ncm" ? t("metadataNcm") : progress.phase === "qq" ? t("metadataQq") : progress.phase)}
+              {progress.total ? ` · ${Math.min(progress.completed, progress.total)}/${progress.total} · ${pct}%` : ""} · {t("metadataMatched").replace("{count}", String(progress.matched))}
+              {progress.current ? ` · ${progress.current}` : ""}
+            </div>
+            <div style={{ height: "0.45rem", borderRadius: 3, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${pct}%`, background: "#8fd694", borderRadius: 3, transition: "width 0.25s ease" }} />
+            </div>
+          </div>
+        );
+      })()}
       <div style={{ color: theme.textDim, fontSize: "0.78em", lineHeight: 1.35 }}>{t("metadataSourcesHint")}</div>
       {error && <div style={{ color: "#ff6b6b" }}>{t("localScanError")}</div>}
       <div style={songListStyle}>

@@ -321,7 +321,7 @@ class LocalLibraryRPC:
                 # 事件字段与前端 LocalLibraryProgress 契约对齐：
                 # {mode, phase, completed, total, matched}
                 data = {"mode": mode, "phase": phase_box[0], "completed": done,
-                        "total": len(tracks), "matched": found}
+                        "total": len(tracks), "matched": found, "current": current}
                 asyncio.ensure_future(decky.emit(
                     "local_library",
                     {"ev": "local_library", "type": "progress", "data": data}))
