@@ -19,7 +19,7 @@ import { ROUTE } from "./Page";
 import { ErrorBanner } from "./ErrorBanner";
 import { Footer } from "./Footer";
 import { guard, reportError } from "./errors";
-import { getLanguage, getLanguagePreference, setLanguage, subscribeLanguage, t } from "./i18n";
+import { LANGUAGES, Lang, getLanguage, getLanguagePreference, setLanguage, subscribeLanguage, t } from "./i18n";
 import { announceProvider } from "./providerChange";
 import { setProviderSelected } from "./steamMenu";
 import { theme } from "./ui/theme";
@@ -394,8 +394,8 @@ export function QAM() {
       <PanelSection title={t("language")}>
         <PanelSectionRow>
           <DropdownItem label={t("language")} selectedOption={getLanguagePreference()}
-            rgOptions={[{ data: "auto", label: t("languageAuto") }, { data: "zh", label: t("languageChinese") }, { data: "en", label: t("languageEnglish") }]}
-            onChange={(option) => setLanguage(option.data as "auto" | "zh" | "en")} />
+            rgOptions={[{ data: "auto", label: t("languageAuto") }, ...LANGUAGES.map((item) => ({ data: item.id as string, label: item.label }))]}
+            onChange={(option) => setLanguage(option.data as "auto" | Lang)} />
         </PanelSectionRow>
       </PanelSection>
       {(view === "pick" || view === "account") && (

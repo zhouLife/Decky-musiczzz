@@ -1,7 +1,12 @@
-// 极简 i18n:中/英两套文案,按 Steam/浏览器语言选。zh 兜底。
-type Lang = "zh" | "en";
-
-const STRINGS: Record<Lang, Record<string, string>> = {
+// 极简 i18n:文案表 + 语言注册表驱动,zh 兜底。
+//
+// 新增一种语言只需两步:
+// 1) 在 STRINGS 里加一份该语言的文案(可以先只翻一部分,缺的键自动回退 zh);
+// 2) 在下方 LANGUAGES 里加一行 { id, label, locale }:
+//    id = 语言代码(与 STRINGS 的键一致),label = 该语言的自称(如 "日本語"),
+//    locale = Intl 语言标记(数字/日期格式用,如 "ja-JP")。
+// QAM 语言下拉、跟随系统的语言匹配、偏好持久化都会自动认它,别处不用改。
+const STRINGS = {
   zh: {
     music: "音乐",
     localMusic: "本地音乐",
@@ -333,23 +338,36 @@ const STRINGS: Record<Lang, Record<string, string>> = {
   },
 };
 
+// 已注册语言:Lang 类型、QAM 下拉选项、系统语言匹配都由这张表生成。
+export const LANGUAGES: { id: Lang; label: string; locale: string }[] = [
+  { id: "zh", label: "中文", locale: "zh-CN" },
+  { id: "en", label: "English", locale: "en" },
+];
+export type Lang = keyof typeof STRINGS;
+
+function isLang(value: unknown): value is Lang {
+  return typeof value === "string" && LANGUAGES.some((item) => item.id === value);
+}
+
 // SteamOS/Decky WebView 通常继承系统语言；检查语言列表以兼容多语言偏好设置。
 const preferredLanguages = navigator.languages?.length
   ? navigator.languages
   : [navigator.language || ""];
-const systemLang: Lang = preferredLanguages.some((value) => value.toLowerCase().startsWith("zh"))
-  ? "zh"
-  : "en";
+const systemLang: Lang =
+  preferredLanguages
+    .map((value) => value.toLowerCase().split("-")[0])
+    .find((code): code is Lang => isLang(code)) ??
+  (isLang("en") ? "en" : LANGUAGES[0].id);
 let lang: Lang = systemLang;
 const LANGUAGE_KEY = "decky-music-language";
 try {
   const saved = localStorage.getItem(LANGUAGE_KEY);
-  if (saved === "zh" || saved === "en") lang = saved;
+  if (isLang(saved)) lang = saved;
 } catch { /* WebView storage can be unavailable */ }
 const listeners = new Set<() => void>();
 export function getLanguage(): Lang { return lang; }
 export function getLanguagePreference(): "auto" | Lang {
-  try { const saved = localStorage.getItem(LANGUAGE_KEY); return saved === "zh" || saved === "en" ? saved : "auto"; }
+  try { const saved = localStorage.getItem(LANGUAGE_KEY); return isLang(saved) ? saved : "auto"; }
   catch { return "auto"; }
 }
 export function setLanguage(value: "auto" | Lang): void {
@@ -362,11 +380,15 @@ export function subscribeLanguage(notify: () => void): () => void {
   return () => listeners.delete(notify);
 }
 
-export function t(key: keyof (typeof STRINGS)["zh"]): string {
-  return STRINGS[lang][key] ?? STRINGS.zh[key] ?? key;
+export function t(key: string): string {
+  // 文案表按语言可长可短(新语言允许只翻一部分),统一按宽松字典取词,缺失回退 zh。
+  const table: Record<string, string> = STRINGS[lang];
+  const fallback: Record<string, string> = STRINGS.zh;
+  return table[key] ?? fallback[key] ?? key;
 }
 
-// 大数紧凑格式(播放量角标):zh → 2356万,en → 23.6M
-export const fmtCount = (n: number): string => new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", {
+// 大数紧凑格式(播放量角标):按当前语言的 Intl locale 渲染(zh → 2356万,en → 23.6M)
+export const fmtCount = (n: number): string => new Intl.NumberFormat(
+  LANGUAGES.find((item) => item.id === lang)?.locale ?? "en", {
   notation: "compact", maximumFractionDigits: 1,
 }).format(n);
