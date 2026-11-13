@@ -8,6 +8,12 @@ from pathlib import Path
 
 import decky
 
+try:
+    from log import log as _log
+except Exception:  # pragma: no cover - 日志模块缺失时不影响功能
+    def _log(*args):
+        pass
+
 from local_library import (
     _meta_cache_load,
     _meta_cache_store,
@@ -99,7 +105,7 @@ async def _ensure_provider_alive(bridge) -> bool:
         return False
 
 
-async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_ready: bool, stage=None) -> dict:
+async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_state: dict, stage=None) -> dict:
     """中英文歌曲统一按以下优先级匹配：
     1. 国内三大音源：网易云音乐 (ncm) -> QQ音乐 (qq) -> 酷狗音乐 (kugou)
     2. 国外接口自动兜底：Apple iTunes Search -> LRCLIB -> MusicBrainz / Cover Art Archive
@@ -124,7 +130,7 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
     # ---------- 第一阶段：内置 Rust Provider 进程 (优先 网易云 ncm -> QQ音乐 qq) ----------
     # 独立熔断（PROVIDER_PHASE_TIMEOUT）：provider 无响应时快速放弃这一阶段，
     # 后面的 Web 直连源照常补齐，不让单个进程的状态决定整首歌的死活。
-    if provider_ready:
+    if provider_state.get("ready"):
         async def _provider_phase():
             nonlocal need_cover, need_lyrics, need_duration
             for prov in ("ncm", "qq"):
@@ -175,6 +181,11 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
 
         try:
             await asyncio.wait_for(_provider_phase(), timeout=PROVIDER_PHASE_TIMEOUT)
+        except asyncio.TimeoutError:
+            # 熔断：provider 连续两次超时就整轮跳过，别让每首歌都白等 15 秒
+            provider_state["strikes"] = provider_state.get("strikes", 0) + 1
+            if provider_state["strikes"] >= 2:
+                provider_state["ready"] = False
         except Exception:
             pass
 
@@ -237,7 +248,7 @@ async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None, s
     if not need_any:
         return tracks
 
-    provider_ready = await _ensure_provider_alive(bridge)
+    provider_state = {"ready": await _ensure_provider_alive(bridge), "strikes": 0}
     semaphore = asyncio.Semaphore(4)
     if mode == "covers":
         initial_found = sum(1 for t in tracks if t.get("cover"))
@@ -260,7 +271,7 @@ async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None, s
             async with semaphore:
                 try:
                     result = await asyncio.wait_for(
-                        _provider_search_and_enrich(bridge, track, mode, provider_ready, stage),
+                        _provider_search_and_enrich(bridge, track, mode, provider_state, stage),
                         timeout=PER_TRACK_TIMEOUT,
                     )
                 except Exception:
@@ -355,4 +366,6 @@ class LocalLibraryRPC:
                          "total": len(tracks), "matched": found_total}})
         except Exception:
             pass
+        _log("bridge", "own", "info",
+             f"local scan done mode={mode} tracks={len(tracks)} matched={found_total}")
         return {"tracks": tracks, "count": len(tracks)}

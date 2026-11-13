@@ -172,7 +172,7 @@ export function LocalLibrary() {
       {busy && busyAction === mode ? t("loading") : t(mode === "index" ? "scanMusic" : mode === "covers" ? "fetchCovers" : "fetchLyrics")}
         </Focusable>)}
       </div>
-      {busy && progress && progress.mode !== "index" && (() => {
+      {busy && progress && (() => {
         const pct = progress.total ? Math.round((Math.min(progress.completed, progress.total) / progress.total) * 100) : 0;
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>

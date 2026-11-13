@@ -20,7 +20,7 @@ MAX_TRACKS = 10000
 MAX_DEPTH = 32
 MAX_COVER = 64 * 1024
 MAX_LYRICS = 1024 * 1024
-APP_VERSION = "0.1.15"
+APP_VERSION = "0.1.16"
 USER_AGENT = f"Decky-musiczzz/{APP_VERSION} (https://github.com/zhouLife/Decky-musiczzz)"
 MB_USER_AGENT = USER_AGENT
 _mb_lock = threading.Lock()
@@ -110,15 +110,44 @@ def _text(data: bytes) -> str:
         return ""
 
 
-def _lrc(raw: str) -> dict:
-    lines = []
+def _parse_lrc_lines(raw: str) -> list[tuple[int, str]]:
+    parsed: list[tuple[int, str]] = []
     for line in raw.splitlines():
-        match = re.match(r"\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\](.*)", line)
-        if match:
-            frac = (match.group(3) or "0")
+        tags = list(re.finditer(r"\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]", line))
+        if not tags:
+            continue
+        text = line[tags[-1].end():].strip()
+        for match in tags:
+            frac = match.group(3) or "0"
             ms = int(match.group(1)) * 60000 + int(match.group(2)) * 1000 + int((frac + "00")[:3])
-            lines.append({"t_ms": ms, "text": match.group(4).strip()})
-    lines.sort(key=lambda x: x["t_ms"])
+            parsed.append((ms, text))
+    return parsed
+
+
+def _lrc(raw: str, trans_raw: str = "") -> dict:
+    raw_items = _parse_lrc_lines(raw)
+    if not raw_items:
+        return _plain_lyric(raw)
+
+    trans_map: dict[int, str] = {}
+    if trans_raw:
+        for ms, tr_text in _parse_lrc_lines(trans_raw):
+            if tr_text and tr_text != "//":
+                trans_map[ms] = tr_text
+
+    # 按时间排序并合并同时间戳的双语行（本地双语 LRC 常见同时间戳两行：原文 + 译文）
+    raw_items.sort(key=lambda x: x[0])
+    lines: list[dict] = []
+    for ms, text in raw_items:
+        if lines and lines[-1]["t_ms"] == ms:
+            if text and text != lines[-1]["text"] and not lines[-1].get("tr"):
+                lines[-1]["tr"] = text
+            continue
+        item: dict = {"t_ms": ms, "text": text}
+        if ms in trans_map and trans_map[ms] != text:
+            item["tr"] = trans_map[ms]
+        lines.append(item)
+
     for i, line in enumerate(lines[:-1]):
         line["end_ms"] = lines[i + 1]["t_ms"]
     return {"word_by_word": False, "synced": True, "lines": lines}
@@ -545,12 +574,10 @@ def online_netease_web(title: str, artist: str, need_cover: bool = False, need_l
     if not keyword:
         return result
 
-    headers = {
-        "Referer": "https://music.163.com/",
-        "Content-Type": "application/x-www-form-urlencoded",
-    }
-    body = urlencode({"s": keyword, "type": 1, "offset": 0, "limit": 8}).encode("utf-8")
-    data = _http_json("https://music.163.com/api/search/get/web", headers=headers, data=body, timeout=5)
+    # api/search/get/web 已改为加密响应，改用 cloudsearch 明文接口
+    search_url = "https://music.163.com/api/cloudsearch/pc?" + urlencode(
+        {"type": 1, "s": keyword, "offset": 0, "limit": 8})
+    data = _http_json(search_url, headers={"Referer": "https://music.163.com/"}, timeout=5)
     songs = (data.get("result") or {}).get("songs") if isinstance(data, dict) else None
     if not isinstance(songs, list) or not songs:
         return result
@@ -560,7 +587,7 @@ def online_netease_web(title: str, artist: str, need_cover: bool = False, need_l
         if not isinstance(s, dict):
             continue
         c_title = str(s.get("name") or "")
-        artists = s.get("artists") or []
+        artists = s.get("ar") or s.get("artists") or []
         c_artist = " ".join(str(a.get("name", "")) for a in artists if isinstance(a, dict))
         if _is_match(title, artist, c_title, c_artist):
             chosen = s
@@ -571,12 +598,12 @@ def online_netease_web(title: str, artist: str, need_cover: bool = False, need_l
         return result
 
     song_id = chosen.get("id")
-    dur_ms = chosen.get("duration")
+    dur_ms = chosen.get("dt") or chosen.get("duration")
     if isinstance(dur_ms, (int, float)) and dur_ms > 0:
         result["duration"] = int(dur_ms / 1000)
 
     if need_cover:
-        album = chosen.get("album")
+        album = chosen.get("al") or chosen.get("album")
         if isinstance(album, dict) and isinstance(album.get("picUrl"), str) and album["picUrl"]:
             result["cover"] = _https_cover(album["picUrl"])
         elif song_id:
@@ -901,10 +928,6 @@ def _scan(roots: list[str], mode: str) -> list[dict]:
                                             if separator in name:
                                                 artist, name = (part.strip() for part in name.split(separator, 1))
                                                 break
-                                    if mode == "covers" and not cover and cover_budget > 0:
-                                        cover = _musicbrainz_cover(artist, meta.get("album", ""))
-                                    if mode == "lyrics" and not lyric.get("lines"):
-                                        lyric = _lrclib_lyrics(name, artist, meta.get("album", ""), duration)
                                     cover_budget -= len(cover)
                                 except (OSError, ValueError, struct.error):
                                     meta, duration, cover, lyric = {}, 0, "", {"word_by_word": False, "lines": []}
