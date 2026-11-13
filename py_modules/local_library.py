@@ -21,7 +21,7 @@ MAX_DEPTH = 32
 # 本地内嵌/同目录封面放宽到 1MB，避免原版 64KB 导致绝大部分内嵌封面被丢弃
 MAX_LOCAL_COVER = 1024 * 1024
 MAX_LYRICS = 1024 * 1024
-APP_VERSION = "0.1.10"
+APP_VERSION = "0.1.11"
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
