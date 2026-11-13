@@ -153,18 +153,16 @@ export function LocalLibrary() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0, minHeight: 0, flexGrow: 1 }}>
       <div style={{ color: theme.textDim }}>{t("localPathHint")}</div>
-      <div style={{ display: "flex", gap: "0.5rem", alignItems: "stretch" }}>
-        <Focusable style={{ flex: 1, minWidth: 0 }}>
-          <TextField
-            value={pathInput}
-            onChange={(e) => setPathInput(e.target.value)}
-            {...({ placeholder: t("localPathPlaceholder") } as object)}
-          />
-        </Focusable>
-        <ButtonItem layout="inline" onClick={() => { addPath(pathInput); setPathInput(""); }} disabled={busy || !pathInput.trim()}>
-          {t("addPath")}
-        </ButtonItem>
-      </div>
+      <Focusable>
+        <TextField
+          value={pathInput}
+          onChange={(e) => setPathInput(e.target.value)}
+          {...({ placeholder: t("localPathPlaceholder") } as object)}
+        />
+      </Focusable>
+      <ButtonItem layout="below" onClick={() => { addPath(pathInput); setPathInput(""); }} disabled={busy || !pathInput.trim()}>
+        {t("addPath")}
+      </ButtonItem>
       <ButtonItem layout="below" onClick={() => void addRoot()} disabled={busy || roots.length >= MAX_ROOTS}>
         {t("addFolder")}
       </ButtonItem>

@@ -27,6 +27,14 @@ ENRICH_DEADLINE = 150
 # 超限时从最大的封面开始丢弃（在线封面是 URL，不受此限）。
 DATA_COVER_BUDGET = 8 * 1024 * 1024
 
+# 单曲补全上限（秒）：一首歌的所有源（含 provider 阶段）加起来
+# 最多花这么久，超时就跳过这首，下次扫描再补。
+PER_TRACK_TIMEOUT = 45
+
+# 单曲内 provider 阶段的熔断（秒）：provider 进程无响应时
+# 不许它吃掉整首歌的预算，Web 直连源才是保底。
+PROVIDER_PHASE_TIMEOUT = 15
+
 
 def _enforce_cover_budget(tracks: list[dict]) -> None:
     embedded = [t for t in tracks if str(t.get("cover") or "").startswith("data:")]
@@ -71,35 +79,23 @@ def _match_song(track: dict, candidates: list) -> dict | None:
 
 
 async def _ensure_provider_alive(bridge) -> bool:
-    """确保内置 Rust provider 进程已启动并注入已保存的 ncm/qq 凭证。"""
-    if getattr(bridge, "provider", None) is None:
+    """扫描路径对 provider 只做无阻塞的存活检查（0.1.9 起）。
+
+    旧实现会在每次扫描时抢 provider_lock、尝试拉起进程、并向 ncm/qq
+    重复注入凭证——这些都与正常播放/浏览共用同一把锁和同一条通道，
+    provider 一旦无响应，扫描就可能把整个插件一起拖住（0.1.5/0.1.8
+    实测：点获取歌词后所有页面无限加载、后端日志却无任何异常）。
+    现在扫描不再拉起进程、不抢锁、不注入凭证（凭证引导归音源选择
+    时的 bootstrap 管）：provider 已经连着就顺手用，没连着就直接
+    走 Web 直连源，效果等价且绝不互相拖累。
+    """
+    provider = getattr(bridge, "provider", None)
+    if provider is None:
         return False
-    configured = (getattr(bridge, "settings", {}) or {}).get("provider")
-    if configured in ("qq", "ncm"):
-        try:
-            await bridge._ensure_provider(configured)
-        except Exception:
-            pass
     try:
-        async with bridge.provider_lock:
-            alive = getattr(bridge, "provider_proc", None) is not None and bridge.provider_proc.returncode is None
-            if not (alive and bridge.provider.connected.is_set()):
-                await bridge._spawn_provider()
+        return bool(provider.connected.is_set())
     except Exception:
         return False
-
-    if not bridge.provider.connected.is_set():
-        return False
-
-    accounts = (getattr(bridge, "settings", {}) or {}).get("accounts") or {}
-    for prov in ("ncm", "qq"):
-        cred = accounts.get(prov)
-        if cred:
-            try:
-                await bridge.provider.request("set_credential", {"cred": cred}, provider=prov)
-            except Exception:
-                pass
-    return True
 
 
 async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_ready: bool) -> dict:
@@ -125,50 +121,59 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
     query = f"{name} {singer}".strip()
 
     # ---------- 第一阶段：内置 Rust Provider 进程 (优先 网易云 ncm -> QQ音乐 qq) ----------
+    # 独立熔断（PROVIDER_PHASE_TIMEOUT）：provider 无响应时快速放弃这一阶段，
+    # 后面的 Web 直连源照常补齐，不让单个进程的状态决定整首歌的死活。
     if provider_ready:
-        for prov in ("ncm", "qq"):
-            if not (need_cover or need_lyrics or need_duration):
-                break
-            try:
-                search = await bridge.provider.request(
-                    "search_songs",
-                    {"keyword": query, "limit": 8, "offset": 0},
-                    provider=prov,
-                )
-                songs = search.data.get("songs", []) if search.ok else []
-                candidate = _match_song(updated, songs)
-                if candidate:
-                    if need_duration and isinstance(candidate.get("duration"), (int, float)) and candidate["duration"] > 0:
-                        updated["duration"] = int(candidate["duration"])
-                        need_duration = False
-                    if need_cover and candidate.get("cover"):
-                        updated["cover"] = candidate["cover"]
-                        need_cover = False
-                    if need_lyrics and candidate.get("mid"):
-                        lrc_resp = await bridge.provider.request(
-                            "lyric",
-                            {"id": str(candidate["mid"])},
-                            provider=prov,
-                        )
-                        if lrc_resp.ok and (lrc_resp.data.get("lines") or []):
-                            updated["lyrics"] = lrc_resp.data
-                            need_lyrics = False
-
-                if need_cover and album:
-                    al_query = f"{album} {singer}".strip()
-                    al_search = await bridge.provider.request(
-                        "search_albums",
-                        {"keyword": al_query, "limit": 5, "offset": 0},
+        async def _provider_phase():
+            nonlocal need_cover, need_lyrics, need_duration
+            for prov in ("ncm", "qq"):
+                if not (need_cover or need_lyrics or need_duration):
+                    break
+                try:
+                    search = await bridge.provider.request(
+                        "search_songs",
+                        {"keyword": query, "limit": 8, "offset": 0},
                         provider=prov,
                     )
-                    albums = al_search.data.get("albums", []) if al_search.ok else []
-                    for al_item in albums:
-                        if isinstance(al_item, dict) and al_item.get("cover"):
-                            updated["cover"] = al_item["cover"]
+                    songs = search.data.get("songs", []) if search.ok else []
+                    candidate = _match_song(updated, songs)
+                    if candidate:
+                        if need_duration and isinstance(candidate.get("duration"), (int, float)) and candidate["duration"] > 0:
+                            updated["duration"] = int(candidate["duration"])
+                            need_duration = False
+                        if need_cover and candidate.get("cover"):
+                            updated["cover"] = candidate["cover"]
                             need_cover = False
-                            break
-            except Exception:
-                continue
+                        if need_lyrics and candidate.get("mid"):
+                            lrc_resp = await bridge.provider.request(
+                                "lyric",
+                                {"id": str(candidate["mid"])},
+                                provider=prov,
+                            )
+                            if lrc_resp.ok and (lrc_resp.data.get("lines") or []):
+                                updated["lyrics"] = lrc_resp.data
+                                need_lyrics = False
+
+                    if need_cover and album:
+                        al_query = f"{album} {singer}".strip()
+                        al_search = await bridge.provider.request(
+                            "search_albums",
+                            {"keyword": al_query, "limit": 5, "offset": 0},
+                            provider=prov,
+                        )
+                        albums = al_search.data.get("albums", []) if al_search.ok else []
+                        for al_item in albums:
+                            if isinstance(al_item, dict) and al_item.get("cover"):
+                                updated["cover"] = al_item["cover"]
+                                need_cover = False
+                                break
+                except Exception:
+                    continue
+
+        try:
+            await asyncio.wait_for(_provider_phase(), timeout=PROVIDER_PHASE_TIMEOUT)
+        except Exception:
+            pass
 
     # ---------- 第二阶段：国内直连 Web 接口 (网易云 Web -> QQ音乐 Web -> 酷狗音乐 Kugou) ----------
     for domestic_fn in (online_netease_web, online_qq_web, online_kugou_search):
@@ -246,7 +251,13 @@ async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None) -
         result = track
         if needs:
             async with semaphore:
-                result = await _provider_search_and_enrich(bridge, track, mode, provider_ready)
+                try:
+                    result = await asyncio.wait_for(
+                        _provider_search_and_enrich(bridge, track, mode, provider_ready),
+                        timeout=PER_TRACK_TIMEOUT,
+                    )
+                except Exception:
+                    result = track
             if mode == "covers" and result.get("cover") and not track.get("cover"):
                 state["found"] += 1
             elif mode == "lyrics" and (result.get("lyrics") or {}).get("lines") and not (track.get("lyrics") or {}).get("lines"):
