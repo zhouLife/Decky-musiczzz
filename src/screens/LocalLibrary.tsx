@@ -57,8 +57,16 @@ export function LocalLibrary() {
   async function scan(scanRoots = roots, mode: "index" | "covers" | "lyrics" = "index") {
     const revision = ++scanRevision;
     setBusy(true);
-    setProgress({ mode, phase: "scan", completed: 0, total: 0, matched: 0 });
-    activeProgress = { mode, phase: "scan", completed: 0, total: 0, matched: 0 };
+    // 初始帧先按当前列表的已有覆盖计数，避免一上来就显示“已匹配 0”的误导数字
+    const existing = cachedRoots === JSON.stringify(scanRoots) ? cachedTracks : songs;
+    const matched0 = !existing ? 0 : mode === "covers"
+      ? existing.filter((song) => !!song.cover).length
+      : mode === "lyrics"
+        ? existing.filter((song) => !!song.lyrics?.lines.length).length
+        : existing.filter((song) => !!song.cover || !!song.lyrics?.lines.length).length;
+    const initialProgress: LocalLibraryProgress = { mode, phase: "scan", completed: 0, total: existing?.length ?? 0, matched: matched0 };
+    setProgress(initialProgress);
+    activeProgress = initialProgress;
     setError(false);
     try {
       const result = await api.scanLocalLibrary(scanRoots, mode);
@@ -177,7 +185,7 @@ export function LocalLibrary() {
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
             <div style={{ color: theme.textDim, fontSize: "0.82em" }}>
-              {t("metadataProgress").replace("{phase}", progress.phase === "international" ? t("metadataInternational") : progress.phase === "scan" ? t("metadataLocal") : progress.phase === "ncm" ? t("metadataNcm") : progress.phase === "qq" ? t("metadataQq") : progress.phase)}
+              {t(progress.mode === "index" ? "scanMusic" : progress.mode === "covers" ? "fetchCovers" : "fetchLyrics")} · {t("metadataProgress").replace("{phase}", progress.phase === "international" ? t("metadataInternational") : progress.phase === "scan" ? t("metadataLocal") : progress.phase === "ncm" ? t("metadataNcm") : progress.phase === "qq" ? t("metadataQq") : progress.phase)}
               {progress.total ? ` · ${Math.min(progress.completed, progress.total)}/${progress.total} · ${pct}%` : ""} · {t("metadataMatched").replace("{count}", String(progress.matched))}
               {progress.current ? ` · ${progress.current}` : ""}
             </div>

@@ -391,13 +391,6 @@ export function QAM() {
 
         <Footer />
       </PanelSection>
-      <PanelSection title={t("language")}>
-        <PanelSectionRow>
-          <DropdownItem label={t("language")} selectedOption={getLanguagePreference()}
-            rgOptions={[{ data: "auto", label: t("languageAuto") }, ...LANGUAGES.map((item) => ({ data: item.id as string, label: item.label }))]}
-            onChange={(option) => setLanguage(option.data as "auto" | Lang)} />
-        </PanelSectionRow>
-      </PanelSection>
       {(view === "pick" || view === "account") && (
         <PanelSection title={t("quality")}>
           <PanelSectionRow>
@@ -437,6 +430,13 @@ export function QAM() {
           </PanelSectionRow>
         </PanelSection>
       )}
+      <PanelSection title={t("language")}>
+        <PanelSectionRow>
+          <DropdownItem label={t("language")} selectedOption={getLanguagePreference()}
+            rgOptions={[{ data: "auto", label: t("languageAuto") }, ...LANGUAGES.map((item) => ({ data: item.id as string, label: item.label }))]}
+            onChange={(option) => setLanguage(option.data as "auto" | Lang)} />
+        </PanelSectionRow>
+      </PanelSection>
     </>
   );
 }

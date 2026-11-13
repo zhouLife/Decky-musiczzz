@@ -341,6 +341,15 @@ class LocalLibraryRPC:
                 t["id"]: (bool(t.get("cover")), bool((t.get("lyrics") or {}).get("lines")))
                 for t in tracks
             }
+            # 先按“已有覆盖”发一帧进度：全部已齐时补全会直接跳过，
+            # 没有这一帧前端就只剩点击时本地置的 0，看起来像没获取到
+            if mode == "covers":
+                coverage = sum(1 for t in tracks if t.get("cover"))
+            elif mode == "lyrics":
+                coverage = sum(1 for t in tracks if (t.get("lyrics") or {}).get("lines"))
+            else:
+                coverage = sum(1 for t in tracks if t.get("cover") or (t.get("lyrics") or {}).get("lines"))
+            progress(0, coverage)
             tracks = await _enrich_tracks(self, tracks, mode, progress, stage)
             # 新补到的封面/歌词落盘缓存，下次扫描（含重启后）直接回填
             for track in tracks:
