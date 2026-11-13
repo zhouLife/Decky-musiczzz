@@ -21,7 +21,7 @@ MAX_DEPTH = 32
 # 本地内嵌/同目录封面放宽到 1MB，避免原版 64KB 导致绝大部分内嵌封面被丢弃
 MAX_LOCAL_COVER = 1024 * 1024
 MAX_LYRICS = 1024 * 1024
-APP_VERSION = "0.1.7"
+APP_VERSION = "0.1.8"
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -1058,7 +1058,10 @@ def _scan(roots: list[str], mode: str) -> list[dict]:
     """扫描本地音频文件（提取内嵌标签、精确时长、同名封面与同名 LRC；在线接口统一交由 RPC 异步并发调度）。"""
     tracks: list[dict] = []
     seen: set[str] = set()
-    cover_budget = 16 * 1024 * 1024
+    # 内嵌封面以 data URI 形式随扫描结果一次性回传，单张上限放宽到 1MB 的同时
+    # 总量必须压住：可用版（full.zip）总量 8MB 时一切正常，0.1.5 提到 24MB 后
+    # 出现整个插件界面假死（后端日志无异常），故总量回到 8MB。
+    cover_budget = 8 * 1024 * 1024
     for raw_root in roots[:MAX_ROOTS]:
         root = Path(raw_root).expanduser()
         try:

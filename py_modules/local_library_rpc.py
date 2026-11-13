@@ -23,6 +23,20 @@ from local_library import (
 # 避免个别源/进程无响应时把整个扫描（乃至插件）拖死。
 ENRICH_DEADLINE = 150
 
+# 扫描响应里 data URI 封面的总量上限：回传体积过大曾导致前端假死，
+# 超限时从最大的封面开始丢弃（在线封面是 URL，不受此限）。
+DATA_COVER_BUDGET = 8 * 1024 * 1024
+
+
+def _enforce_cover_budget(tracks: list[dict]) -> None:
+    embedded = [t for t in tracks if str(t.get("cover") or "").startswith("data:")]
+    total = sum(len(t["cover"]) for t in embedded)
+    for track in sorted(embedded, key=lambda t: len(t["cover"]), reverse=True):
+        if total <= DATA_COVER_BUDGET:
+            break
+        total -= len(track["cover"])
+        track["cover"] = ""
+
 
 def _key(value: str) -> str:
     return re.sub(r"[^\w\u4e00-\u9fff]+", "", value.casefold())
@@ -293,6 +307,7 @@ class LocalLibraryRPC:
                     fields["lyrics"] = track["lyrics"]
                 if fields:
                     _meta_cache_store(Path(track["id"]), fields)
+        _enforce_cover_budget(tracks)
         if mode == "covers":
             found_total = sum(1 for t in tracks if t.get("cover"))
         elif mode == "lyrics":
