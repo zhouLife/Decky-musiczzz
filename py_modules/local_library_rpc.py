@@ -9,6 +9,7 @@ from pathlib import Path
 import decky
 
 from local_library import (
+    _meta_cache_load,
     _meta_cache_store,
     scan_local_library,
     online_netease_web,
@@ -290,6 +291,16 @@ class LocalLibraryRPC:
             mode = "index"
         tracks = await scan_local_library(roots, mode)
         if tracks:
+            # 之前在线获取过的封面/歌词先从磁盘缓存回填，剩下的缺口再联网补
+            for track in tracks:
+                if track.get("cover") and (track.get("lyrics") or {}).get("lines"):
+                    continue
+                cached = _meta_cache_load(Path(track["id"]))
+                if cached:
+                    if not track.get("cover") and cached.get("cover"):
+                        track["cover"] = cached["cover"]
+                    if not (track.get("lyrics") or {}).get("lines") and (cached.get("lyrics") or {}).get("lines"):
+                        track["lyrics"] = cached["lyrics"]
             last_emit = [0.0]
 
             def progress(done: int, found: int, current: str) -> None:
