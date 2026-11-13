@@ -6,6 +6,7 @@ import {
   Account,
   LoginStatus,
   LoginType,
+  LangPref,
   Provider,
   QUALITIES,
   Quality,
@@ -19,7 +20,7 @@ import { ROUTE } from "./Page";
 import { ErrorBanner } from "./ErrorBanner";
 import { Footer } from "./Footer";
 import { guard, reportError } from "./errors";
-import { t } from "./i18n";
+import { applyLang, t } from "./i18n";
 import { announceProvider } from "./providerChange";
 import { setProviderSelected } from "./steamMenu";
 
@@ -40,6 +41,7 @@ const S = {
   primed: false,
   cacheSize: null as number | null,
   quality: null as Quality | null,
+  language: undefined as LangPref | undefined, // undefined = 尚未从 bridge 设置读回
 };
 
 function loginStatusText(status: string): string {
@@ -69,6 +71,8 @@ export function QAM() {
   const setCacheSize = (n: number | null) => ((S.cacheSize = n), ssz(n));
   const [quality, sqa] = useState<Quality | null>(S.quality);
   const setQuality = (q: Quality | null) => ((S.quality = q), sqa(q));
+  const [langPref, slang] = useState<LangPref | undefined>(S.language);
+  const setLangPref = (l: LangPref | undefined) => ((S.language = l), slang(l));
   const [confirmData, setConfirmData] = useState(false);
 
   const showAccount = async () => {
@@ -174,8 +178,25 @@ export function QAM() {
         .getQuality()
         .then(setQuality)
         .catch(() => {});
+      api
+        .getLanguage()
+        .then((saved) => {
+          // bridge 设置是语言真相源:同步到 i18n 模块 + 本地缓存
+          applyLang(saved);
+          setLangPref(saved);
+        })
+        .catch(() => {});
     }
   }, [view]);
+
+  const doSetLanguage = (data: string) => {
+    const pref = (data === "auto" ? null : data) as LangPref;
+    guard(async () => {
+      const saved = await api.setLanguage(pref);
+      applyLang(saved);
+      setLangPref(saved);
+    });
+  };
 
   const doClearCache = async () => {
     try {
@@ -370,6 +391,25 @@ export function QAM() {
           </PanelSectionRow>
           <PanelSectionRow>
             <div style={{ fontSize: "0.75em", opacity: 0.6 }}>{t("qualityDesc")}</div>
+          </PanelSectionRow>
+        </PanelSection>
+      )}
+      {(view === "pick" || view === "account") && (
+        <PanelSection title={t("language")}>
+          <PanelSectionRow>
+            <DropdownItem
+              label={t("language")}
+              rgOptions={[
+                { data: "auto", label: t("langAuto") },
+                { data: "zh", label: t("langZh") },
+                { data: "en", label: t("langEn") },
+              ]}
+              selectedOption={langPref === undefined || langPref === null ? "auto" : langPref}
+              onChange={(o) => doSetLanguage(o.data as string)}
+            />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <div style={{ fontSize: "0.75em", opacity: 0.6 }}>{t("languageDesc")}</div>
           </PanelSectionRow>
         </PanelSection>
       )}

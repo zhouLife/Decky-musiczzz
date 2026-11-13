@@ -10,6 +10,7 @@ Bridge 的其余公开方法(start / unload 等)不因此暴露成 RPC。
 """
 
 from bridge import Bridge
+from deckyfix import park_reader_at_eof
 
 # 前端可调用的 bridge 方法(= RPC 契约面)。增删这里必须同步改 src/api.ts。
 CALLABLES = frozenset(
@@ -21,7 +22,7 @@ CALLABLES = frozenset(
     get_fav_songs get_listen_rank get_created_playlists get_fav_playlists
     get_queue queue_play queue_insert_next queue_append queue_remove queue_clear
     next_track prev_track set_play_mode pause resume seek volume
-    get_quality set_quality
+    get_quality set_quality get_language set_language
     search_songs search_playlists search_albums search_artists search_hot
     get_artist_detail get_album_detail get_lyric get_recommend
     get_playlist_songs get_toplists get_toplist_songs get_discover get_daily_songs
@@ -32,6 +33,7 @@ CALLABLES = frozenset(
 
 class Plugin:
     async def _main(self):
+        park_reader_at_eof()
         self.bridge = Bridge()
         await self.bridge.start()
 

@@ -225,8 +225,11 @@ class Supervision:
         if proc is None or proc.returncode is not None or not hasattr(proc, "wait"):
             return
         try:
-            await asyncio.wait_for(proc.wait(), timeout=2)
+            await asyncio.wait_for(proc.wait(), timeout=1)
         except asyncio.TimeoutError:
             log("bridge", "own", "warn", "child did not stop gracefully, killing")
             child_process.stop_child(proc, hard=True)
-            await proc.wait()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=1.5)
+            except asyncio.TimeoutError:
+                log("bridge", "own", "error", "child did not confirm exit before unload deadline")

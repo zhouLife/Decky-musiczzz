@@ -1,5 +1,6 @@
 // 极简 i18n:中/英两套文案,按 Steam/浏览器语言选。zh 兜底。
-type Lang = "zh" | "en";
+export type Lang = "zh" | "en";
+export type LangPref = Lang | null; // null = 跟随系统
 
 const STRINGS: Record<Lang, Record<string, string>> = {
   zh: {
@@ -132,6 +133,18 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     clearData: "清除数据",
     clearDataConfirm: "再按一次确认清除",
     clearDataDesc: "登出所有账号并清空队列与偏好",
+    language: "语言",
+    langAuto: "跟随系统",
+    langZh: "中文",
+    langEn: "English",
+    languageDesc: "界面语言会保存到插件设置。当前面板立即生效，其它页面重新打开时生效。",
+    fetchCovers: "在线获取封面",
+    fetchLyrics: "在线获取歌词",
+    coversFound: "已获取封面",
+    lyricsFound: "已获取歌词",
+    progressScan: "扫描中",
+    progressFetch: "获取中",
+    progressFound: "已找到",
   },
   en: {
     music: "Music",
@@ -262,24 +275,65 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     clearData: "Clear data",
     clearDataConfirm: "Press again to confirm",
     clearDataDesc: "Logs out all accounts; clears queue & preferences",
+    language: "Language",
+    langAuto: "System default",
+    langZh: "中文",
+    langEn: "English",
+    languageDesc: "Saved to plugin settings. Applies to this panel now; other pages pick it up when reopened.",
+    fetchCovers: "Fetch covers online",
+    fetchLyrics: "Fetch lyrics online",
+    coversFound: "Covers fetched",
+    lyricsFound: "Lyrics fetched",
+    progressScan: "Scanning",
+    progressFetch: "Fetching",
+    progressFound: "found",
   },
 };
 
-// SteamOS/Decky WebView 通常继承系统语言；检查语言列表以兼容多语言偏好设置。
-const preferredLanguages = navigator.languages?.length
-  ? navigator.languages
-  : [navigator.language || ""];
-const lang: Lang = preferredLanguages.some((value) => value.toLowerCase().startsWith("zh"))
-  ? "zh"
-  : "en";
+// 语言优先级:插件设置(bridge settings.json) > 本地缓存 > SteamOS 系统语言。
+// bridge 设置经 QAM 挂载时同步进来(applyLang);本地缓存保证其它页面首帧就是选定语言。
+const LANG_KEY = "decky-musiczzz-language";
+
+function systemLang(): Lang {
+  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language || ""];
+  return preferred.some((value) => value.toLowerCase().startsWith("zh")) ? "zh" : "en";
+}
+
+function initialLang(): Lang {
+  try {
+    const stored = localStorage.getItem(LANG_KEY);
+    if (stored === "zh" || stored === "en") return stored;
+  } catch { /* storage unavailable */ }
+  return systemLang();
+}
+
+let lang: Lang = initialLang();
+
+function makeFormat(): Intl.NumberFormat {
+  return new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+}
+let nf = makeFormat();
+
+export function getLang(): Lang {
+  return lang;
+}
+
+// 应用语言偏好(来自设置或 QAM 选择);null 表示跟随系统。
+export function applyLang(pref: LangPref): void {
+  lang = pref ?? systemLang();
+  nf = makeFormat();
+  try {
+    if (pref) localStorage.setItem(LANG_KEY, pref);
+    else localStorage.removeItem(LANG_KEY);
+  } catch { /* storage unavailable */ }
+}
 
 export function t(key: keyof (typeof STRINGS)["zh"]): string {
   return STRINGS[lang][key] ?? STRINGS.zh[key] ?? key;
 }
 
 // 大数紧凑格式(播放量角标):zh → 2356万,en → 23.6M
-const nf = new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 export const fmtCount = (n: number): string => nf.format(n);

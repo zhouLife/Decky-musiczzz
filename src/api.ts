@@ -69,6 +69,9 @@ export type Song = {
   // ---- 取链提示(可选)----
   max_quality?: QualityHint; // 列表元数据给的这首最高档,随队列项交给 bridge 取链
   local_path?: string; // QPlayer 本地曲目路径,仅由 Decky bridge 扫描产生
+  lyrics?: Lyric; // 本地扫描/在线获取到的歌词(在线曲目走 get_lyric 单独取)
+  cover_source?: string; // 封面来源:embedded/sidecar/netease/qq/kugou/itunes/deezer/musicbrainz
+  lyrics_source?: string; // 歌词来源:embedded/sidecar/netease/qq/kugou/lrclib/qq/ncm
 };
 // 歌曲列表结果通用形状(search / playlist_songs / daily_songs);失败可带稳定 error code 供本地化
 export type SearchResult = { ok: boolean; songs?: Song[]; error?: string };
@@ -135,7 +138,7 @@ export type Account = {
 
 /** callable RPC(前端 → bridge)。 */
 export const api = {
-  scanLocalLibrary: callable<[roots: string[]], { tracks: Song[]; count: number }>("scan_local_library"),
+  scanLocalLibrary: callable<[roots: string[], mode?: string], { tracks: Song[]; count: number }>("scan_local_library"),
   setProvider: callable<[which: Provider], void>("set_provider"),
   getProvider: callable<[], ProviderState>("get_provider"),
   login: callable<[loginType: LoginType | null], void>("login"),
@@ -193,6 +196,8 @@ export const api = {
   seek: callable<[sec: number], void>("seek"),
   volume: callable<[val: number], void>("volume"),
   // 音质上限。set 返回实际生效值(非法值被 bridge 拒掉时用于回填),只对下一首生效。
+  getLanguage: callable<[], LangPref>("get_language"),
+  setLanguage: callable<[language: LangPref], LangPref>("set_language"),
   getQuality: callable<[], Quality>("get_quality"),
   setQuality: callable<[quality: Quality], Quality>("set_quality"),
   clearCache: callable<[], number>("clear_cache"),
@@ -412,6 +417,38 @@ export function onLogin(cb: (e: LoginEvent) => void): () => void {
   };
   addEventListener("login", listener);
   return () => removeEventListener("login", listener);
+}
+
+export type LangPref = "zh" | "en" | null; // null = 跟随系统语言
+
+// 本地库扫描进度(local_library_rpc 经 decky.emit 推送;RPC 返回值仍是最终真相)
+export type LocalProgress = {
+  mode: string; // index | covers | lyrics
+  phase: string; // scan | fetch
+  done: number;
+  total: number;
+  found: number;
+  current: string;
+};
+export type LocalEvent =
+  | { ev: "local_library"; type: "progress"; data: LocalProgress }
+  | { ev: "local_library"; type: "done"; data: { mode: string; total: number; found: number } };
+
+function isLocalEvent(value: unknown): value is LocalEvent {
+  if (!isDomainEvent(value, "local_library")) return false;
+  if (value.type === "progress") {
+    const d = value.data as Record<string, unknown>;
+    return typeof d.mode === "string" && typeof d.done === "number" && typeof d.total === "number";
+  }
+  return value.type === "done";
+}
+
+export function onLocalLibrary(cb: (e: LocalEvent) => void): () => void {
+  const listener = (e: unknown) => {
+    if (isLocalEvent(e)) cb(e);
+  };
+  addEventListener("local_library", listener);
+  return () => removeEventListener("local_library", listener);
 }
 
 export function onProvider(cb: (e: ProviderEvent) => void): () => void {

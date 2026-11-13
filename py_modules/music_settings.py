@@ -10,6 +10,7 @@ SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 PROVIDERS = (None, "qq", "ncm")
 PLAY_MODES = ("list_loop", "single_loop", "shuffle")
 QUALITIES = ("standard", "high", "lossless")
+LANGUAGES = ("zh", "en")  # UI language; None in settings = follow system
 # 列表元数据给的「这首最高能取到哪档」(provider 出,none = 当前账号放不了);其余值一律按未知存空串
 QUALITY_HINTS = QUALITIES + ("none",)
 DEFAULT_QUALITY = "high"
@@ -40,6 +41,19 @@ def queue_item(value):
         item[key] = value.get(key) if isinstance(value.get(key), str) else ""
     duration = value.get("duration", 0)
     item["duration"] = duration if finite_number(duration) else 0
+    lyrics = value.get("lyrics")
+    if isinstance(lyrics, dict) and isinstance(lyrics.get("lines"), list):
+        lines = []
+        for line in lyrics["lines"][:20000]:
+            if not isinstance(line, dict) or not isinstance(line.get("text"), str):
+                continue
+            t_ms = line.get("t_ms", 0)
+            if finite_number(t_ms):
+                normalized = {"t_ms": t_ms, "text": line["text"][:4096]}
+                if finite_number(line.get("end_ms")):
+                    normalized["end_ms"] = line["end_ms"]
+                lines.append(normalized)
+        item["lyrics"] = {"word_by_word": False, "synced": lyrics.get("synced") is not False, "lines": lines}
     item["max_quality"] = quality_hint(value.get("max_quality"))
     return item
 
@@ -77,6 +91,7 @@ def normalize_settings(value):
     quality = data.get("quality")
     queue_mode = "radio" if data.get("queue_mode") == "radio" else "normal"
     radio_type = data.get("radio_type")
+    language = data.get("language")
     result = {
         "version": 1,
         "provider": provider,
@@ -85,6 +100,7 @@ def normalize_settings(value):
         "quality": quality
         if isinstance(quality, str) and quality in QUALITIES
         else DEFAULT_QUALITY,
+        "language": language if isinstance(language, str) and language in LANGUAGES else None,
         "queue_mode": queue_mode,
         "radio_type": radio_type
         if isinstance(radio_type, str) and radio_type in ("qq_guess", "qq_radar", "ncm_fm")

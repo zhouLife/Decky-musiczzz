@@ -104,6 +104,18 @@ class Bridge(Supervision, ProviderRPC, PlaybackRPC, LocalLibraryRPC):
         self.settings["queue_mode"] = "normal"
         music_settings.save_settings(self.settings)
 
+    async def get_language(self):
+        """UI language ("zh"/"en"); None = follow the SteamOS system language."""
+        return self.settings.get("language")
+
+    async def set_language(self, language):
+        if language is not None and language not in music_settings.LANGUAGES:
+            return self.settings.get("language")
+        self.settings["language"] = language
+        music_settings.save_settings(self.settings)
+        log("bridge", "own", "info", f"language -> {language}")
+        return language
+
     async def clear_cache(self) -> int:
         # 本机无独立缓存,"缓存"即日志目录;返回清理后剩余字节供 UI 回填
         return clear_logs()
@@ -133,6 +145,7 @@ class Bridge(Supervision, ProviderRPC, PlaybackRPC, LocalLibraryRPC):
         self.liked_ids.clear()
         self.settings = {
             "version": 1,
+            "language": self.settings.get("language"),
             "provider": None,
             "volume": 0.8,
             "play_mode": "list_loop",
@@ -152,13 +165,22 @@ class Bridge(Supervision, ProviderRPC, PlaybackRPC, LocalLibraryRPC):
         # 白记一次中断处、甚至在拆进程的路上又把它拉起来。
         self.player.on_lost = self.player.on_missing = None
         self.provider.end_session()
-        await self._flush_volume_persist()
+        try:
+            await asyncio.wait_for(self._flush_volume_persist(), timeout=1)
+        except asyncio.TimeoutError:
+            log("bridge", "own", "warn", "volume flush skipped at unload deadline")
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        if tasks:
+            _, pending = await asyncio.wait(tasks, timeout=1)
+            if pending:
+                log("bridge", "own", "warn", f"{len(pending)} background tasks still stopping at unload deadline")
         self._tasks.clear()
         await self._stop_process(self.provider_proc)
         await self._stop_process(self.player_proc)
-        await self.provider.close()
-        await self.player.close()
+        for conn in (self.provider, self.player):
+            try:
+                await asyncio.wait_for(conn.close(), timeout=1)
+            except asyncio.TimeoutError:
+                log("bridge", "own", "warn", "socket close skipped at unload deadline")

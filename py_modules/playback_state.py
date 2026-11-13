@@ -11,7 +11,7 @@ def public_item(item: dict | None) -> dict | None:
     # 下发/回灌给 UI 的曲目展示信息(不含 media_mid 等内部字段)
     if not item:
         return None
-    return {
+    result = {
         "id": item.get("id", ""),
         "name": item.get("name", ""),
         "singer": item.get("singer", ""),
@@ -19,3 +19,6 @@ def public_item(item: dict | None) -> dict | None:
         "duration": item.get("duration", 0),
         "local_path": item.get("local_path", ""),
     }
+    if isinstance(item.get("lyrics"), dict):
+        result["lyrics"] = item["lyrics"]
+    return result
