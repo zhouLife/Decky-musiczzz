@@ -1,7 +1,8 @@
 // QQ 音乐 app。页签:推荐(默认)/ 搜索 / 我的音乐 / 正在播放(docs/design/ui-qq.md)。
 // 智能电台沉浸页走独立路由(推荐页大卡进入)。
 
-import { t } from "../../i18n";
+import { getLanguage, subscribeLanguage, t } from "../../i18n";
+import { useSyncExternalStore } from "react";
 import { usePlayer } from "../../player/usePlayer";
 import { NowPlaying } from "../../screens/NowPlaying";
 import { LocalLibrary } from "../../screens/LocalLibrary";
@@ -13,6 +14,7 @@ import { Recommend } from "./Recommend";
 const QQ_GREEN = "#31c27c"; // 品牌色:仅 Logo/徽章点缀
 
 export function QQApp() {
+  useSyncExternalStore(subscribeLanguage, getLanguage);
   const { current } = usePlayer();
   return (
     <AppShell

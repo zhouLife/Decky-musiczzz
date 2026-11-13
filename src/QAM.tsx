@@ -1,12 +1,11 @@
-import { ButtonItem, DropdownItem, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, DropdownItem, Focusable, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import { toaster } from "@decky/api";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   Account,
   LoginStatus,
   LoginType,
-  LangPref,
   Provider,
   QUALITIES,
   Quality,
@@ -20,12 +19,20 @@ import { ROUTE } from "./Page";
 import { ErrorBanner } from "./ErrorBanner";
 import { Footer } from "./Footer";
 import { guard, reportError } from "./errors";
-import { applyLang, t } from "./i18n";
+import { getLanguage, getLanguagePreference, setLanguage, subscribeLanguage, t } from "./i18n";
 import { announceProvider } from "./providerChange";
 import { setProviderSelected } from "./steamMenu";
+import { theme } from "./ui/theme";
 
 // QAM 单面板状态机:loading 初始拉取 → pick 选源 → (qq)qqmethod 选登录方式 → qr 扫码 → account 已登录。
-type View = "loading" | "pick" | "qqmethod" | "qr" | "account";
+type View = "loading" | "pick" | "sources" | "sourceSettings" | "qqmethod" | "qr" | "account";
+type SourceId = "qq" | "ncm" | "kugou" | "spotify" | "apple" | "youtube" | "deezer" | "soundcloud";
+const SOURCES: { id: SourceId; label: string; ready: boolean }[] = [
+  { id: "qq", label: "QQ音乐", ready: true }, { id: "ncm", label: "网易云音乐", ready: true },
+  { id: "kugou", label: "酷狗音乐", ready: false }, { id: "spotify", label: "Spotify", ready: false },
+  { id: "apple", label: "Apple Music", ready: false }, { id: "youtube", label: "YouTube Music", ready: false },
+  { id: "deezer", label: "Deezer", ready: false }, { id: "soundcloud", label: "SoundCloud", ready: false },
+];
 
 // 终态(回登录入口):超时 / 拒绝 / 失败。done 单独处理(转账号页)。
 const TERMINAL: LoginStatus[] = [LoginStatus.Timeout, LoginStatus.Refuse, LoginStatus.Error];
@@ -41,7 +48,6 @@ const S = {
   primed: false,
   cacheSize: null as number | null,
   quality: null as Quality | null,
-  language: undefined as LangPref | undefined, // undefined = 尚未从 bridge 设置读回
 };
 
 function loginStatusText(status: string): string {
@@ -55,11 +61,13 @@ function fmtBytes(n: number): string {
 }
 
 export function QAM() {
+  useSyncExternalStore(subscribeLanguage, getLanguage);
   const [view, sv] = useState<View>(S.view);
   const [provider, sp] = useState<Provider>(S.provider);
   const [qr, sq] = useState<string | null>(S.qr);
   const [status, ss] = useState(S.status);
   const [account, sa] = useState<Account | null>(S.account);
+  const [settingsSource, setSettingsSource] = useState<SourceId>("spotify");
 
   // 写穿 setter:写模块态 + 触发重渲染,重挂后 useState 从模块态 seed
   const setView = (v: View) => ((S.view = v), sv(v));
@@ -71,8 +79,6 @@ export function QAM() {
   const setCacheSize = (n: number | null) => ((S.cacheSize = n), ssz(n));
   const [quality, sqa] = useState<Quality | null>(S.quality);
   const setQuality = (q: Quality | null) => ((S.quality = q), sqa(q));
-  const [langPref, slang] = useState<LangPref | undefined>(S.language);
-  const setLangPref = (l: LangPref | undefined) => ((S.language = l), slang(l));
   const [confirmData, setConfirmData] = useState(false);
 
   const showAccount = async () => {
@@ -178,25 +184,8 @@ export function QAM() {
         .getQuality()
         .then(setQuality)
         .catch(() => {});
-      api
-        .getLanguage()
-        .then((saved) => {
-          // bridge 设置是语言真相源:同步到 i18n 模块 + 本地缓存
-          applyLang(saved);
-          setLangPref(saved);
-        })
-        .catch(() => {});
     }
   }, [view]);
-
-  const doSetLanguage = (data: string) => {
-    const pref = (data === "auto" ? null : data) as LangPref;
-    guard(async () => {
-      const saved = await api.setLanguage(pref);
-      applyLang(saved);
-      setLangPref(saved);
-    });
-  };
 
   const doClearCache = async () => {
     try {
@@ -242,6 +231,11 @@ export function QAM() {
         {view === "pick" && (
           <>
             <PanelSectionRow>
+              <ButtonItem layout="below" onClick={() => { Navigation.Navigate(ROUTE); Navigation.CloseSideMenus(); }}>
+                {t("openPlayer")}
+              </ButtonItem>
+            </PanelSectionRow>
+            <PanelSectionRow>
               <ButtonItem layout="below" onClick={() => pick("qq")}>
                 {t("qq")}
               </ButtonItem>
@@ -251,6 +245,7 @@ export function QAM() {
                 {t("ncm")}
               </ButtonItem>
             </PanelSectionRow>
+            <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("sources")}>{t("moreSources")}</ButtonItem></PanelSectionRow>
             {/* 从账号页「切换音乐源」进来才给返回;初次进入/登出后 account 为空,无处可回 */}
             {account && (
               <PanelSectionRow>
@@ -261,6 +256,25 @@ export function QAM() {
             )}
           </>
         )}
+
+        {view === "sources" && <>
+          <PanelSectionRow><div style={{ width: "100%", boxSizing: "border-box", padding: "0.35rem 0.6rem", color: theme.textDim, background: theme.bg, overflowWrap: "anywhere" }}>{t("sourcesHint")}</div></PanelSectionRow>
+          {SOURCES.map((source) => <PanelSectionRow key={source.id}>
+            <div style={{ display: "flex", alignItems: "stretch", gap: "0.45rem", width: "100%", boxSizing: "border-box", padding: "0.15rem 0.35rem", background: theme.bg }}>
+              <Focusable onActivate={() => { if (source.ready) void pick(source.id as Provider); }} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", padding: "0.55rem 0.7rem", boxSizing: "border-box", color: source.ready ? theme.text : theme.textDim, background: "#202126", border: "1px solid #3b3c42", borderRadius: 5, opacity: source.ready ? 1 : 0.72 }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{source.label}</span><span style={{ flexShrink: 0, fontSize: "0.78em" }}>{t(source.ready ? "sourceReady" : "sourcePlanned")}</span>
+              </Focusable>
+              <Focusable onActivate={() => { setSettingsSource(source.id); setView("sourceSettings"); }} style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: "2.8rem", padding: "0.4rem", boxSizing: "border-box", color: theme.text, background: "#202126", border: "1px solid #3b3c42", borderRadius: 5 }}>⚙</Focusable>
+            </div>
+          </PanelSectionRow>)}
+          <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("pick")}>{t("back")}</ButtonItem></PanelSectionRow>
+        </>}
+
+        {view === "sourceSettings" && <>
+          <PanelSectionRow><div style={{ fontWeight: 600 }}>{SOURCES.find(s => s.id === settingsSource)?.label} · {t("sourceSettings")}</div></PanelSectionRow>
+          <PanelSectionRow><div style={{ width: "100%", maxHeight: "55vh", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, padding: "0.65rem", boxSizing: "border-box", color: theme.text, background: theme.bg, border: "1px solid #34353b", borderRadius: 5 }}>{t(`auth_${settingsSource}` as any)}<div style={{ marginTop: "0.75rem", color: "#f0c36e" }}>{t("authNotConnected")}</div></div></PanelSectionRow>
+          <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("sources")}>{t("back")}</ButtonItem></PanelSectionRow>
+        </>}
 
         {view === "qqmethod" && (
           <>
@@ -377,6 +391,13 @@ export function QAM() {
 
         <Footer />
       </PanelSection>
+      <PanelSection title={t("language")}>
+        <PanelSectionRow>
+          <DropdownItem label={t("language")} selectedOption={getLanguagePreference()}
+            rgOptions={[{ data: "auto", label: t("languageAuto") }, { data: "zh", label: t("languageChinese") }, { data: "en", label: t("languageEnglish") }]}
+            onChange={(option) => setLanguage(option.data as "auto" | "zh" | "en")} />
+        </PanelSectionRow>
+      </PanelSection>
       {(view === "pick" || view === "account") && (
         <PanelSection title={t("quality")}>
           <PanelSectionRow>
@@ -391,25 +412,6 @@ export function QAM() {
           </PanelSectionRow>
           <PanelSectionRow>
             <div style={{ fontSize: "0.75em", opacity: 0.6 }}>{t("qualityDesc")}</div>
-          </PanelSectionRow>
-        </PanelSection>
-      )}
-      {(view === "pick" || view === "account") && (
-        <PanelSection title={t("language")}>
-          <PanelSectionRow>
-            <DropdownItem
-              label={t("language")}
-              rgOptions={[
-                { data: "auto", label: t("langAuto") },
-                { data: "zh", label: t("langZh") },
-                { data: "en", label: t("langEn") },
-              ]}
-              selectedOption={langPref === undefined || langPref === null ? "auto" : langPref}
-              onChange={(o) => doSetLanguage(o.data as string)}
-            />
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <div style={{ fontSize: "0.75em", opacity: 0.6 }}>{t("languageDesc")}</div>
           </PanelSectionRow>
         </PanelSection>
       )}

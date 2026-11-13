@@ -1,6 +1,7 @@
 // 网易云音乐 app。页签:发现(默认)/ 私人FM / 搜索 / 我的 / 正在播放(docs/design/ui-ncm.md)。
 
-import { t } from "../../i18n";
+import { getLanguage, subscribeLanguage, t } from "../../i18n";
+import { useSyncExternalStore } from "react";
 import { usePlayer } from "../../player/usePlayer";
 import { NowPlaying } from "../../screens/NowPlaying";
 import { LocalLibrary } from "../../screens/LocalLibrary";
@@ -13,6 +14,7 @@ import { My } from "./My";
 const NCM_RED = "#ec4141"; // 品牌色:仅 Logo/徽章点缀
 
 export function NCMApp() {
+  useSyncExternalStore(subscribeLanguage, getLanguage);
   const { current } = usePlayer();
   return (
     <AppShell

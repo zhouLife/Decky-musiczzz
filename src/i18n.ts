@@ -1,16 +1,33 @@
 // 极简 i18n:中/英两套文案,按 Steam/浏览器语言选。zh 兜底。
-export type Lang = "zh" | "en";
-export type LangPref = Lang | null; // null = 跟随系统
+type Lang = "zh" | "en";
 
 const STRINGS: Record<Lang, Record<string, string>> = {
   zh: {
     music: "音乐",
     localMusic: "本地音乐",
     localPathHint: "仅扫描已添加目录及其子目录，不会扫描整盘。支持本机、TF 卡和已挂载 NAS；可连续添加多个目录。",
-    addPath: "添加路径",
     localPathPlaceholder: "输入目录路径，例如 /run/media/deck/SDCARD/Music",
+    addPath: "添加路径",
     addFolder: "浏览并添加文件夹",
     removeFolder: "移除目录",
+    removeFolderConfirm: "确定移除此目录？不会删除目录中的音乐文件。",
+    confirmRemove: "确认移除",
+    cancel: "取消",
+    fetchCovers: "获取封面",
+    fetchLyrics: "获取歌词",
+    coversFound: "已找到封面的歌曲数",
+    lyricsFound: "已找到歌词的歌曲数",
+    metadataProgress: "正在通过 {phase} 查找",
+    metadataLocal: "本地标签与歌词文件",
+    metadataInternational: "海外公开接口",
+    metadataNcm: "网易云音乐",
+    metadataQq: "QQ音乐",
+    metadataMatched: "已匹配 {count} 首",
+    language: "界面语言",
+    languageAuto: "跟随系统",
+    languageChinese: "中文",
+    languageEnglish: "English",
+    metadataSourcesHint: "优先读取音频内嵌信息与同目录图片/LRC；在线按网易云 → QQ音乐匹配，再用 MusicBrainz/Cover Art Archive（封面）或 LRCLIB（歌词）兜底。需要对应账号已登录；酷狗尚未接入。匹配受标签质量、曲库和网络影响。",
     localEnabled: "已启用",
     localFolderEnabled: "文件夹已启用",
     localFolderExists: "该目录已添加。",
@@ -21,6 +38,20 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     localScanError: "扫描失败，请检查目录路径及访问权限。",
     qq: "QQ音乐",
     ncm: "网易云音乐",
+    moreSources: "更多音乐来源",
+    sourcesHint: "可用来源可直接登录；其他来源显示接入状态。齿轮查看授权方式和权限说明。",
+    sourceReady: "可用",
+    sourcePlanned: "待接入",
+    sourceSettings: "授权与权限",
+    authNotConnected: "当前版本尚未接通该平台的授权与播放接口；仅显示申请凭据、权限和 PKCE 要点，不会误报为已登录。配置项接入后会保存在本机。",
+    auth_qq: "登录方式：QQ 扫码或微信扫码。\n权限：读取账号歌单及播放所需的歌曲信息；由官方登录流程授权。无需填写 OAuth Client ID/Secret。",
+    auth_ncm: "登录方式：网易云音乐扫码。\n权限：读取个人歌单及播放所需的歌曲信息；由官方登录流程授权。无需自行配置 OAuth。",
+    auth_kugou: "登录方式：计划接入酷狗扫码/网页登录态。\n权限：读取用户歌单及播放元数据。当前尚未接通，不要把酷狗 Cookie 或密码粘贴到插件。",
+    auth_spotify: "申请：在 developer.spotify.com 创建应用，复制 Client ID，并将插件回调地址加入 Redirect URIs。\nOAuth：Authorization Code + PKCE（公用客户端，不应内置 Client Secret）。\n最小读取歌单权限：playlist-read-private；需要读取协作歌单时另加 playlist-read-collaborative。登录时在 Spotify 授权页确认。播放设备 SDK 另有 Premium 等要求。",
+    auth_apple: "申请：Apple Developer 创建 MusicKit 识别码并配置私钥，后端签发短期 Developer Token。\nOAuth：MusicKit 用户授权取得 Music User Token；用户在 Apple 的授权界面确认。\n权限：访问订阅者媒体库和播放目录内容。私钥不可放进插件或公开仓库。",
+    auth_youtube: "申请：Google Cloud 创建项目、启用 YouTube Data API v3 并配置 OAuth 同意屏幕/客户端。\nOAuth：Authorization Code + PKCE；读取用户播放列表需 https://www.googleapis.com/auth/youtube.readonly。用户在 Google 页面确认授权；视频播放受地区、版权及嵌入限制。",
+    auth_deezer: "申请：创建 Deezer 开发者应用并取得 App ID，配置回调地址。\nOAuth：授权码流程，由用户在 Deezer 页面确认。只读取资料/歌单时申请 basic_access 与 listening_history（按实际 API 最小化权限）；写入歌单才申请 manage_library。当前未接入，因此尚无可用回调地址。",
+    auth_soundcloud: "申请：向 SoundCloud 注册 API 应用取得 Client ID，并登记重定向 URI。\nOAuth 2.1：Authorization Code + PKCE；不要把 Client Secret 放入公用插件。播放/歌单 API 按接口最小化读取权限，用户在 SoundCloud 授权页确认。曲目是否可播放由版权和创作者设置决定。",
     openPlayer: "打开播放器",
     login: "扫码登录",
     loginQr: "请用手机 App 扫码",
@@ -135,27 +166,33 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     clearData: "清除数据",
     clearDataConfirm: "再按一次确认清除",
     clearDataDesc: "登出所有账号并清空队列与偏好",
-    language: "语言",
-    langAuto: "跟随系统",
-    langZh: "中文",
-    langEn: "English",
-    languageDesc: "界面语言会保存到插件设置。当前面板立即生效，其它页面重新打开时生效。",
-    fetchCovers: "在线获取封面",
-    fetchLyrics: "在线获取歌词",
-    coversFound: "已获取封面",
-    lyricsFound: "已获取歌词",
-    progressScan: "扫描中",
-    progressFetch: "获取中",
-    progressFound: "已找到",
   },
   en: {
     music: "Music",
     localMusic: "Local Music",
-    localPathHint: "Only added folders and their subfolders are scanned, never the whole disk. Supports local, microSD, and mounted NAS folders; you can add multiple folders.",
+    localPathHint: "Only added folders and their subfolders are scanned, never the entire drive. Supports local, microSD, and mounted NAS folders; multiple folders are supported.",
+    localPathPlaceholder: "Enter a path, e.g. /run/media/deck/SDCARD/Music",
     addPath: "Add path",
-    localPathPlaceholder: "Enter a folder path, e.g. /run/media/deck/SDCARD/Music",
     addFolder: "Browse and add folder",
     removeFolder: "Remove folder",
+    removeFolderConfirm: "Remove this folder? Music files inside it will not be deleted.",
+    confirmRemove: "Confirm removal",
+    cancel: "Cancel",
+    fetchCovers: "Get covers",
+    fetchLyrics: "Get lyrics",
+    coversFound: "Songs with covers",
+    lyricsFound: "Songs with lyrics",
+    metadataProgress: "Searching via {phase}",
+    metadataLocal: "embedded tags and sidecars",
+    metadataInternational: "international public sources",
+    metadataNcm: "NetEase Cloud Music",
+    metadataQq: "QQ Music",
+    metadataMatched: "{count} matched",
+    language: "Interface language",
+    languageAuto: "Follow system",
+    languageChinese: "中文",
+    languageEnglish: "English",
+    metadataSourcesHint: "Reads embedded tags and nearby images/LRC first; online lookup tries NetEase → QQ Music, then MusicBrainz/Cover Art Archive (covers) or LRCLIB (lyrics). Matching requires the respective account to be logged in. Kugou is not integrated yet. Results depend on tags, catalogue coverage, and network access.",
     localEnabled: "Enabled",
     localFolderEnabled: "Folder enabled",
     localFolderExists: "That folder is already added.",
@@ -166,6 +203,20 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     localScanError: "Scan failed. Check the path and access permissions.",
     qq: "QQ Music",
     ncm: "NetEase Music",
+    moreSources: "More music sources",
+    sourcesHint: "Ready sources can be used now. Other sources show their integration status; use the gear for authorization and permission details.",
+    sourceReady: "Ready",
+    sourcePlanned: "Planned",
+    sourceSettings: "Auth & permissions",
+    authNotConnected: "This build is not connected to this platform's authorization or playback APIs yet. This page explains credentials, permissions, and PKCE without claiming the source is connected. Settings will be stored locally when configuration is implemented.",
+    auth_qq: "Login: QQ QR code or WeChat QR code.\nPermissions: account playlists and track metadata needed for playback, granted by the official login flow. No OAuth client ID or secret is required.",
+    auth_ncm: "Login: NetEase Music QR code.\nPermissions: personal playlists and track metadata needed for playback, granted by the official login flow. No manual OAuth setup is required.",
+    auth_kugou: "Planned login: Kugou QR code or web login session.\nPermissions: user playlists and playback metadata. Not connected yet; do not paste a Kugou cookie or password into the plugin.",
+    auth_spotify: "Setup: create an app at developer.spotify.com, copy its Client ID, and add the plugin callback URL to Redirect URIs.\nOAuth: Authorization Code + PKCE (public client; never embed a Client Secret).\nMinimum private-playlist scope: playlist-read-private; add playlist-read-collaborative only for collaborative playlists. The user approves on Spotify. Playback SDK use has separate Premium requirements.",
+    auth_apple: "Setup: create a MusicKit identifier and private key in Apple Developer; a backend signs short-lived Developer Tokens.\nAuth: MusicKit obtains a Music User Token after the user approves Apple's authorization prompt.\nAccess: subscriber library and catalog playback. Never ship the private key in the plugin or public repository.",
+    auth_youtube: "Setup: create a Google Cloud project, enable YouTube Data API v3, and configure OAuth consent/client.\nAuth: Authorization Code + PKCE. Reading a user's playlists requires https://www.googleapis.com/auth/youtube.readonly. The user approves on Google; playback depends on region, rights, and embedding restrictions.",
+    auth_deezer: "Setup: register a Deezer developer app, obtain an App ID, and configure a redirect URI.\nAuth: authorization-code flow approved on Deezer. Request only the permissions needed: basic_access/listening_history for read use; manage_library only to edit playlists. Not connected yet, so there is no working callback URL.",
+    auth_soundcloud: "Setup: register a SoundCloud API app for a Client ID and redirect URI.\nOAuth 2.1: Authorization Code + PKCE; never ship a Client Secret in a public plugin. Request only the API access needed for playlists/playback; the user approves on SoundCloud. Track availability depends on rights and creator settings.",
     openPlayer: "Open player",
     login: "Scan to log in",
     loginQr: "Scan with the mobile app",
@@ -279,60 +330,36 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     clearData: "Clear data",
     clearDataConfirm: "Press again to confirm",
     clearDataDesc: "Logs out all accounts; clears queue & preferences",
-    language: "Language",
-    langAuto: "System default",
-    langZh: "中文",
-    langEn: "English",
-    languageDesc: "Saved to plugin settings. Applies to this panel now; other pages pick it up when reopened.",
-    fetchCovers: "Fetch covers online",
-    fetchLyrics: "Fetch lyrics online",
-    coversFound: "Covers fetched",
-    lyricsFound: "Lyrics fetched",
-    progressScan: "Scanning",
-    progressFetch: "Fetching",
-    progressFound: "found",
   },
 };
 
-// 语言优先级:插件设置(bridge settings.json) > 本地缓存 > SteamOS 系统语言。
-// bridge 设置经 QAM 挂载时同步进来(applyLang);本地缓存保证其它页面首帧就是选定语言。
-const LANG_KEY = "decky-musiczzz-language";
-
-function systemLang(): Lang {
-  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language || ""];
-  return preferred.some((value) => value.toLowerCase().startsWith("zh")) ? "zh" : "en";
+// SteamOS/Decky WebView 通常继承系统语言；检查语言列表以兼容多语言偏好设置。
+const preferredLanguages = navigator.languages?.length
+  ? navigator.languages
+  : [navigator.language || ""];
+const systemLang: Lang = preferredLanguages.some((value) => value.toLowerCase().startsWith("zh"))
+  ? "zh"
+  : "en";
+let lang: Lang = systemLang;
+const LANGUAGE_KEY = "decky-music-language";
+try {
+  const saved = localStorage.getItem(LANGUAGE_KEY);
+  if (saved === "zh" || saved === "en") lang = saved;
+} catch { /* WebView storage can be unavailable */ }
+const listeners = new Set<() => void>();
+export function getLanguage(): Lang { return lang; }
+export function getLanguagePreference(): "auto" | Lang {
+  try { const saved = localStorage.getItem(LANGUAGE_KEY); return saved === "zh" || saved === "en" ? saved : "auto"; }
+  catch { return "auto"; }
 }
-
-function initialLang(): Lang {
-  try {
-    const stored = localStorage.getItem(LANG_KEY);
-    if (stored === "zh" || stored === "en") return stored;
-  } catch { /* storage unavailable */ }
-  return systemLang();
+export function setLanguage(value: "auto" | Lang): void {
+  lang = value === "auto" ? systemLang : value;
+  try { if (value === "auto") localStorage.removeItem(LANGUAGE_KEY); else localStorage.setItem(LANGUAGE_KEY, value); } catch { /* optional persistence */ }
+  listeners.forEach((notify) => notify());
 }
-
-let lang: Lang = initialLang();
-
-function makeFormat(): Intl.NumberFormat {
-  return new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
-}
-let nf = makeFormat();
-
-export function getLang(): Lang {
-  return lang;
-}
-
-// 应用语言偏好(来自设置或 QAM 选择);null 表示跟随系统。
-export function applyLang(pref: LangPref): void {
-  lang = pref ?? systemLang();
-  nf = makeFormat();
-  try {
-    if (pref) localStorage.setItem(LANG_KEY, pref);
-    else localStorage.removeItem(LANG_KEY);
-  } catch { /* storage unavailable */ }
+export function subscribeLanguage(notify: () => void): () => void {
+  listeners.add(notify);
+  return () => listeners.delete(notify);
 }
 
 export function t(key: keyof (typeof STRINGS)["zh"]): string {
@@ -340,4 +367,6 @@ export function t(key: keyof (typeof STRINGS)["zh"]): string {
 }
 
 // 大数紧凑格式(播放量角标):zh → 2356万,en → 23.6M
-export const fmtCount = (n: number): string => nf.format(n);
+export const fmtCount = (n: number): string => new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", {
+  notation: "compact", maximumFractionDigits: 1,
+}).format(n);

@@ -99,7 +99,7 @@ async def _ensure_provider_alive(bridge) -> bool:
         return False
 
 
-async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_ready: bool) -> dict:
+async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_ready: bool, stage=None) -> dict:
     """中英文歌曲统一按以下优先级匹配：
     1. 国内三大音源：网易云音乐 (ncm) -> QQ音乐 (qq) -> 酷狗音乐 (kugou)
     2. 国外接口自动兜底：Apple iTunes Search -> LRCLIB -> MusicBrainz / Cover Art Archive
@@ -128,6 +128,8 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
         async def _provider_phase():
             nonlocal need_cover, need_lyrics, need_duration
             for prov in ("ncm", "qq"):
+                if stage:
+                    stage(prov)
                 if not (need_cover or need_lyrics or need_duration):
                     break
                 try:
@@ -177,9 +179,11 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
             pass
 
     # ---------- 第二阶段：国内直连 Web 接口 (网易云 Web -> QQ音乐 Web -> 酷狗音乐 Kugou) ----------
-    for domestic_fn in (online_netease_web, online_qq_web, online_kugou_search):
+    for stage_name, domestic_fn in (("ncm", online_netease_web), ("qq", online_qq_web), ("qq", online_kugou_search)):
         if not (need_cover or need_lyrics or need_duration):
             break
+        if stage:
+            stage(stage_name)
         res = await asyncio.to_thread(domestic_fn, name, singer, need_cover, need_lyrics)
         if need_duration and res.get("duration", 0) > 0:
             updated["duration"] = res["duration"]
@@ -192,6 +196,8 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
             need_lyrics = False
 
     # ---------- 第三阶段：国外接口自动兜底 (iTunes -> LRCLIB -> MusicBrainz) ----------
+    if (need_cover or need_lyrics) and stage:
+        stage("international")
     if need_cover:
         itunes_cov = await asyncio.to_thread(online_itunes_cover, name, singer, album)
         if itunes_cov:
@@ -215,7 +221,7 @@ async def _provider_search_and_enrich(bridge, track: dict, mode: str, provider_r
     return updated
 
 
-async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None) -> list[dict]:
+async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None, stage=None) -> list[dict]:
     need_any = False
     for track in tracks:
         if mode == "index" and int(track.get("duration") or 0) <= 0:
@@ -254,7 +260,7 @@ async def _enrich_tracks(bridge, tracks: list[dict], mode: str, progress=None) -
             async with semaphore:
                 try:
                     result = await asyncio.wait_for(
-                        _provider_search_and_enrich(bridge, track, mode, provider_ready),
+                        _provider_search_and_enrich(bridge, track, mode, provider_ready, stage),
                         timeout=PER_TRACK_TIMEOUT,
                     )
                 except Exception:
@@ -302,14 +308,20 @@ class LocalLibraryRPC:
                     if not (track.get("lyrics") or {}).get("lines") and (cached.get("lyrics") or {}).get("lines"):
                         track["lyrics"] = cached["lyrics"]
             last_emit = [0.0]
+            phase_box = ["scan"]
 
-            def progress(done: int, found: int, current: str) -> None:
+            def stage(phase: str) -> None:
+                phase_box[0] = phase
+
+            def progress(done: int, found: int, current: str = "") -> None:
                 now = time.monotonic()
                 if now - last_emit[0] < 0.25:
                     return
                 last_emit[0] = now
-                data = {"mode": mode, "phase": "fetch", "done": done, "total": len(tracks),
-                        "found": found, "current": current}
+                # 事件字段与前端 LocalLibraryProgress 契约对齐：
+                # {mode, phase, completed, total, matched}
+                data = {"mode": mode, "phase": phase_box[0], "completed": done,
+                        "total": len(tracks), "matched": found}
                 asyncio.ensure_future(decky.emit(
                     "local_library",
                     {"ev": "local_library", "type": "progress", "data": data}))
@@ -318,7 +330,7 @@ class LocalLibraryRPC:
                 t["id"]: (bool(t.get("cover")), bool((t.get("lyrics") or {}).get("lines")))
                 for t in tracks
             }
-            tracks = await _enrich_tracks(self, tracks, mode, progress)
+            tracks = await _enrich_tracks(self, tracks, mode, progress, stage)
             # 新补到的封面/歌词落盘缓存，下次扫描（含重启后）直接回填
             for track in tracks:
                 had_cover, had_lyrics = before.get(track["id"], (True, True))
@@ -338,8 +350,9 @@ class LocalLibraryRPC:
             found_total = sum(1 for t in tracks if t.get("cover") or (t.get("lyrics") or {}).get("lines"))
         try:
             await decky.emit("local_library", {
-                "ev": "local_library", "type": "done",
-                "data": {"mode": mode, "total": len(tracks), "found": found_total}})
+                "ev": "local_library", "type": "progress",
+                "data": {"mode": mode, "phase": "done", "completed": len(tracks),
+                         "total": len(tracks), "matched": found_total}})
         except Exception:
             pass
         return {"tracks": tracks, "count": len(tracks)}

@@ -199,6 +199,7 @@ export const toQueueItem = ({
   singer,
   cover,
   duration,
+  lyrics,
 }: Song): QueueItem => ({
   id: mid,
   media_mid,
@@ -208,6 +209,7 @@ export const toQueueItem = ({
   singer,
   cover,
   duration,
+  lyrics,
 });
 
 export function playQueue(songs: Song[], startIndex: number) {
@@ -221,6 +223,8 @@ export function playQueue(songs: Song[], startIndex: number) {
     singer: song.singer,
     cover: song.cover,
     duration: song.duration,
+    local_path: song.local_path,
+    lyrics: song.lyrics,
   };
   notify();
   void action(() => api.playQueue(songs.map(toQueueItem), startIndex));

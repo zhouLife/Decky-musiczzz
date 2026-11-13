@@ -41,6 +41,7 @@ import { CommentsView } from "./Comments";
 
 const MANUAL_SCROLL_HOLD_MS = 4000; // 手动滚歌词后,恢复自动跟随的静默期
 const SEEK_STEP_SEC = 5; // 进度条每按一下左右的步长
+const EMPTY_LOCAL_LYRIC: Lyric = { word_by_word: false, lines: [] };
 
 const modeIcon = (m: PlayMode) =>
   m === "shuffle" ? <FaRandom /> : m === "single_loop" ? <FaRedo /> : <FaRetweet />;
@@ -133,7 +134,11 @@ export function NowPlaying({ comments = false }: { comments?: boolean }) {
 
   // 换曲拉歌词(id 变才重拉);useAsync 丢弃旧请求防覆盖新曲
   const lyric = useAsync<Lyric | null>(
-    () => (current ? api.getLyric(current.id) : Promise.resolve(null)),
+    () => current
+      ? current.local_path
+        ? Promise.resolve(current.lyrics?.lines.length ? current.lyrics : EMPTY_LOCAL_LYRIC)
+        : api.getLyric(current.id)
+      : Promise.resolve(null),
     [current?.id]
   );
 
@@ -271,8 +276,8 @@ function useLyricPosition(lyric: Lyric | null, posMs: number) {
   // 滚动跟随 anchor(最后已开始的行),高亮跟随 active:长间奏 / 尾奏时 active=-1 不高亮,
   // anchor 仍停在上一句,间奏中打开页面也能就位
   const lines = lyric?.lines ?? [];
-  const anchor = startedLineIndex(lines, posMs);
-  const active = activeLineIndex(lines, posMs);
+  const anchor = lyric?.synced === false && lines.length ? 0 : startedLineIndex(lines, posMs);
+  const active = lyric?.synced === false ? -1 : activeLineIndex(lines, posMs);
 
   useLayoutEffect(() => {
     if (!lyric?.lines.length) {
@@ -324,6 +329,8 @@ function LyricView({ lyric, posMs }: { lyric: Lyric | null; posMs: number }) {
         <div style={{ margin: "auto", color: theme.textDim }}>{t("loading")}</div>
       ) : empty ? (
         <div style={{ margin: "auto", color: theme.textDim }}>{t("noLyric")}</div>
+      ) : lyric?.synced === false ? (
+        <div ref={anchorRef} style={{ whiteSpace: "pre-wrap", textAlign: "center", lineHeight: 1.8, padding: "1rem", color: theme.text }}>{lines[0].text}</div>
       ) : (
         lines.map((line, i) => (
           <LyricRow
