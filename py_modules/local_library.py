@@ -13,6 +13,7 @@ the RPC layer forwards it to the UI as `local_library` events.
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import re
@@ -37,11 +38,71 @@ MAX_COVER = 1024 * 1024
 MAX_COVER_TOTAL = 24 * 1024 * 1024
 MAX_LYRICS = 1024 * 1024
 MAX_TAG = 16 * 1024 * 1024
-APP_VERSION = "0.1.5"
+APP_VERSION = "0.1.6"
 USER_AGENT = f"Decky-musiczzz/{APP_VERSION} (https://github.com/zhouLife/Decky-musiczzz)"
 _mb_lock = threading.Lock()
 _mb_last_request = 0.0
 _mb_cache: dict[str, str] = {}
+
+# Online-fetched covers/lyrics are persisted per track file so they survive
+# plugin/Deck restarts (the music files themselves are never modified).
+# One small JSON per track under the plugin settings dir (or ~/.cache),
+# keyed by path + size + mtime so an edited file refetches cleanly.
+_meta_cache_dir_cache: Path | None = None
+
+
+def _meta_cache_dir() -> Path | None:
+    global _meta_cache_dir_cache
+    if _meta_cache_dir_cache is not None:
+        return _meta_cache_dir_cache
+    base = os.environ.get("DECKY_PLUGIN_SETTINGS_DIR", "")
+    directory = (Path(base) / "metadata-cache") if base else (
+        Path.home() / ".cache" / "decky-musiczzz" / "metadata-cache")
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    _meta_cache_dir_cache = directory
+    return directory
+
+
+def _meta_cache_file(path: Path) -> Path | None:
+    directory = _meta_cache_dir()
+    if directory is None:
+        return None
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = hashlib.sha1(f"{path}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")).hexdigest()
+    return directory / f"{key}.json"
+
+
+def _meta_cache_load(path: Path) -> dict:
+    target = _meta_cache_file(path)
+    if target is None:
+        return {}
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _meta_cache_store(path: Path, fields: dict) -> None:
+    target = _meta_cache_file(path)
+    if target is None or not fields:
+        return
+    try:
+        existing = {}
+        if target.is_file():
+            loaded = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing = loaded
+        existing.update(fields)
+        target.write_text(json.dumps(existing, ensure_ascii=False), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
 
 
 def _synchsafe(data: bytes) -> int:
@@ -626,6 +687,16 @@ def _scan(roots: list[str], mode: str, progress=None) -> list[dict]:
         except (OSError, ValueError, struct.error):
             meta, duration, cover, lyric = {}, 0, "", {"word_by_word": False, "lines": []}
             name, artist, cover_source, lyric_source = path.stem, "", "", ""
+        if not cover or not lyric.get("lines"):
+            cached = _meta_cache_load(path)
+            if cached:
+                if not cover and cached.get("cover"):
+                    cover = str(cached["cover"])
+                    cover_source = str(cached.get("cover_source") or "cache")
+                cached_lyrics = cached.get("lyrics")
+                if not lyric.get("lines") and isinstance(cached_lyrics, dict) and cached_lyrics.get("lines"):
+                    lyric = cached_lyrics
+                    lyric_source = str(cached.get("lyrics_source") or "cache")
         track = {"id": key, "mid": key, "name": name, "singer": artist,
                  "album": meta.get("album", ""), "duration": duration,
                  "cover": cover, "lyrics": lyric, "vip": False, "local_path": key,
@@ -654,6 +725,7 @@ def _enrich(tracks: list[dict], mode: str, progress=None) -> None:
     done = 0
     found = sum(1 for t in tracks if (t.get("cover") if mode == "covers" else t.get("lyrics", {}).get("lines")))
     lock = threading.Lock()
+    pending: dict[str, dict] = {}
 
     def work(track: dict) -> None:
         nonlocal done, found
@@ -665,11 +737,15 @@ def _enrich(tracks: list[dict], mode: str, progress=None) -> None:
             if cover:
                 track["cover"] = cover
                 track["cover_source"] = source
+                with lock:
+                    pending[track["id"]] = {"cover": cover, "cover_source": source}
         else:
             lyric, source = fetch_lyrics(track["name"], track["singer"], track["album"], track["duration"])
             if lyric.get("lines"):
                 track["lyrics"] = lyric
                 track["lyrics_source"] = source
+                with lock:
+                    pending[track["id"]] = {"lyrics": lyric, "lyrics_source": source}
         with lock:
             done += 1
             if (track.get("cover") if mode == "covers" else track.get("lyrics", {}).get("lines")):
@@ -679,6 +755,8 @@ def _enrich(tracks: list[dict], mode: str, progress=None) -> None:
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(work, missing))
+    for key, fields in pending.items():
+        _meta_cache_store(Path(key), fields)
 
 
 async def scan_local_library(roots: list[str], mode: str = "index", progress=None) -> list[dict]:

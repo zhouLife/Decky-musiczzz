@@ -39,7 +39,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-APP_VERSION = "0.1.5"
+APP_VERSION = "0.1.6"
 USER_AGENT = "Decky-musiczzz/" + APP_VERSION + " (https://github.com/zhouLife/Decky-musiczzz)"
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 MAX_BODY = 4 * 1024 * 1024

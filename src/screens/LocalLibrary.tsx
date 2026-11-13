@@ -149,16 +149,21 @@ export function LocalLibrary() {
       {notice && <div style={{ color: theme.textDim }}>{notice}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", maxHeight: "7rem", overflowY: "auto", flexShrink: 0 }}>
         {roots.map((root) => (
-          <Focusable
+          <div
             key={root}
-            onActivate={() => removeRoot(root)}
-            onSecondaryButton={() => removeRoot(root)}
-            onSecondaryActionDescription={t("removeFolder")}
             style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.35rem 0.55rem", borderRadius: theme.radius, background: "rgba(255,255,255,0.06)", color: theme.text, maxWidth: "100%", overflow: "hidden" }}
           >
             <span style={{ color: "#8fd694", flexShrink: 0 }}>✓ {t("localEnabled")}</span>
-            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{root}</span>
-          </Focusable>
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{root}</span>
+            <Focusable
+              onActivate={() => removeRoot(root)}
+              onSecondaryButton={() => removeRoot(root)}
+              onSecondaryActionDescription={t("removeFolder")}
+              style={{ flexShrink: 0, padding: "0.2rem 0.55rem", borderRadius: theme.radius, background: "rgba(255,107,107,0.16)", color: "#ff9b9b" }}
+            >
+              ✕ {t("removeFolder")}
+            </Focusable>
+          </div>
         ))}
       </div>
       <ButtonItem layout="below" onClick={() => void scan()} disabled={busy || !roots.length}>
