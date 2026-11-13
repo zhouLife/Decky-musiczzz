@@ -1,5 +1,5 @@
 import { openFilePicker, FileSelectionType } from "@decky/api";
-import { ButtonItem, Focusable } from "@decky/ui";
+import { ButtonItem, Focusable, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 
 import { LocalProgress, Song, api, onLocalLibrary } from "../api";
@@ -36,6 +36,7 @@ export function LocalLibrary() {
   const [progress, setProgress] = useState<LocalProgress | null>(null);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
+  const [pathInput, setPathInput] = useState("");
 
   useEffect(() => {
     try { localStorage.setItem(ROOTS_KEY, JSON.stringify(roots)); } catch { /* optional persistence */ }
@@ -111,6 +112,23 @@ export function LocalLibrary() {
     }
   }
 
+  function addPath(rawPath: string) {
+    const path = rawPath.trim();
+    if (!path) return;
+    if (roots.length >= MAX_ROOTS) {
+      setNotice(t("localFolderLimit"));
+      return;
+    }
+    if (roots.includes(path)) {
+      setNotice(t("localFolderExists"));
+      return;
+    }
+    const next = [...roots, path];
+    setRoots(next);
+    setNotice(`${t("localFolderEnabled")}: ${path}`);
+    void scan(next);
+  }
+
   async function addRoot() {
     if (roots.length >= MAX_ROOTS) {
       setNotice(t("localFolderLimit"));
@@ -124,15 +142,7 @@ export function LocalLibrary() {
         true,
       );
       const path = selected.realpath || selected.path;
-      if (!path) return;
-      if (roots.includes(path)) {
-        setNotice(t("localFolderExists"));
-        return;
-      }
-      const next = [...roots, path];
-      setRoots(next);
-      setNotice(`${t("localFolderEnabled")}: ${path}`);
-      void scan(next);
+      if (path) addPath(path);
     } catch {
       // Closing the native Decky picker is a normal cancel action.
     }
@@ -143,6 +153,18 @@ export function LocalLibrary() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0, minHeight: 0, flexGrow: 1 }}>
       <div style={{ color: theme.textDim }}>{t("localPathHint")}</div>
+      <div style={{ display: "flex", gap: "0.5rem", alignItems: "stretch" }}>
+        <Focusable style={{ flex: 1, minWidth: 0 }}>
+          <TextField
+            value={pathInput}
+            onChange={(e) => setPathInput(e.target.value)}
+            {...({ placeholder: t("localPathPlaceholder") } as object)}
+          />
+        </Focusable>
+        <ButtonItem layout="inline" onClick={() => { addPath(pathInput); setPathInput(""); }} disabled={busy || !pathInput.trim()}>
+          {t("addPath")}
+        </ButtonItem>
+      </div>
       <ButtonItem layout="below" onClick={() => void addRoot()} disabled={busy || roots.length >= MAX_ROOTS}>
         {t("addFolder")}
       </ButtonItem>

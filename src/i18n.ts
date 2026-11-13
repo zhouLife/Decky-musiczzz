@@ -6,7 +6,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
   zh: {
     music: "音乐",
     localMusic: "本地音乐",
-    localPathHint: "浏览 Steam Deck 文件夹，选中音乐目录后添加。支持本机、TF 卡和已挂载 NAS；可连续添加多个目录。",
+    localPathHint: "仅扫描已添加目录及其子目录，不会扫描整盘。支持本机、TF 卡和已挂载 NAS；可连续添加多个目录。",
+    addPath: "添加路径",
+    localPathPlaceholder: "输入目录路径，例如 /run/media/deck/SDCARD/Music",
     addFolder: "浏览并添加文件夹",
     removeFolder: "移除目录",
     localEnabled: "已启用",
@@ -149,7 +151,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
   en: {
     music: "Music",
     localMusic: "Local Music",
-    localPathHint: "Browse Steam Deck folders and select a music folder. Supports local, microSD, and mounted NAS folders; you can add multiple folders.",
+    localPathHint: "Only added folders and their subfolders are scanned, never the whole disk. Supports local, microSD, and mounted NAS folders; you can add multiple folders.",
+    addPath: "Add path",
+    localPathPlaceholder: "Enter a folder path, e.g. /run/media/deck/SDCARD/Music",
     addFolder: "Browse and add folder",
     removeFolder: "Remove folder",
     localEnabled: "Enabled",
