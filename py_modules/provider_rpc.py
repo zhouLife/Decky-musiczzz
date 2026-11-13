@@ -113,6 +113,17 @@ class ProviderRPC:
         r = await self.provider.request("account")
         return r.data if r.ok else {}
 
+    async def get_account_for(self, which: str) -> dict:
+        # 音源设置页(齿轮)用:查指定已接入音源的真实登录状态,不要求它是当前音源。
+        # 未登录 / provider 未就绪 / 平台未接入一律回 {},前端按未登录渲染。
+        if which not in ("qq", "ncm"):
+            return {}
+        try:
+            r = await self.provider.request("account", provider=which)
+        except Exception:
+            return {}
+        return r.data if r.ok else {}
+
     async def _radio_fetch(self, kind: str) -> list[dict]:
         r = await self.provider.request("radio_fetch", {"kind": kind})
         if not r.ok:

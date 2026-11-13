@@ -142,6 +142,7 @@ export const api = {
   login: callable<[loginType: LoginType | null], void>("login"),
   logout: callable<[], void>("logout"),
   getAccount: callable<[], Account>("get_account"),
+  getAccountFor: callable<[which: "qq" | "ncm"], Account>("get_account_for"),
   searchSongs: callable<[keyword: string, offset: number], SearchResult>("search_songs"),
   searchPlaylists: callable<[keyword: string, offset: number], PlaylistsResult>("search_playlists"),
   searchAlbums: callable<[keyword: string, offset: number], AlbumsResult>("search_albums"),

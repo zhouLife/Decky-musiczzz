@@ -68,6 +68,7 @@ export function QAM() {
   const [status, ss] = useState(S.status);
   const [account, sa] = useState<Account | null>(S.account);
   const [settingsSource, setSettingsSource] = useState<SourceId>("spotify");
+  const [sourceAccount, setSourceAccount] = useState<Account | null>(null);
 
   // 写穿 setter:写模块态 + 触发重渲染,重挂后 useState 从模块态 seed
   const setView = (v: View) => ((S.view = v), sv(v));
@@ -80,6 +81,20 @@ export function QAM() {
   const [quality, sqa] = useState<Quality | null>(S.quality);
   const setQuality = (q: Quality | null) => ((S.quality = q), sqa(q));
   const [confirmData, setConfirmData] = useState(false);
+
+  // 齿轮设置页:已接入平台(qq/ncm)打开时拉取该平台真实账号状态
+  const openSourceSettings = async (id: SourceId) => {
+    setSettingsSource(id);
+    setSourceAccount(null);
+    setView("sourceSettings");
+    if (id === "qq" || id === "ncm") {
+      try {
+        setSourceAccount(await api.getAccountFor(id));
+      } catch {
+        setSourceAccount(null);
+      }
+    }
+  };
 
   const showAccount = async () => {
     try {
@@ -264,7 +279,7 @@ export function QAM() {
               <Focusable onActivate={() => { if (source.ready) void pick(source.id as Provider); }} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", padding: "0.55rem 0.7rem", boxSizing: "border-box", color: source.ready ? theme.text : theme.textDim, background: "#202126", border: "1px solid #3b3c42", borderRadius: 5, opacity: source.ready ? 1 : 0.72 }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{source.label}</span><span style={{ flexShrink: 0, fontSize: "0.78em" }}>{t(source.ready ? "sourceReady" : "sourcePlanned")}</span>
               </Focusable>
-              <Focusable onActivate={() => { setSettingsSource(source.id); setView("sourceSettings"); }} style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: "2.8rem", padding: "0.4rem", boxSizing: "border-box", color: theme.text, background: "#202126", border: "1px solid #3b3c42", borderRadius: 5 }}>⚙</Focusable>
+              <Focusable onActivate={() => void openSourceSettings(source.id)} style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: "2.8rem", padding: "0.4rem", boxSizing: "border-box", color: theme.text, background: "#202126", border: "1px solid #3b3c42", borderRadius: 5 }}>⚙</Focusable>
             </div>
           </PanelSectionRow>)}
           <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("pick")}>{t("back")}</ButtonItem></PanelSectionRow>
@@ -272,7 +287,29 @@ export function QAM() {
 
         {view === "sourceSettings" && <>
           <PanelSectionRow><div style={{ fontWeight: 600 }}>{SOURCES.find(s => s.id === settingsSource)?.label} · {t("sourceSettings")}</div></PanelSectionRow>
-          <PanelSectionRow><div style={{ width: "100%", maxHeight: "55vh", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, padding: "0.65rem", boxSizing: "border-box", color: theme.text, background: theme.bg, border: "1px solid #34353b", borderRadius: 5 }}>{t(`auth_${settingsSource}` as any)}<div style={{ marginTop: "0.75rem", color: "#f0c36e" }}>{t("authNotConnected")}</div></div></PanelSectionRow>
+          {(settingsSource === "qq" || settingsSource === "ncm") && (
+            <PanelSectionRow>
+              {sourceAccount?.nickname ? (
+                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                  {sourceAccount.avatar && (
+                    <img src={sourceAccount.avatar} style={{ width: 40, height: 40, borderRadius: "50%" }} alt="" />
+                  )}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", alignItems: "flex-start" }}>
+                    <div>{sourceAccount.nickname}</div>
+                    {sourceAccount.vip && (
+                      <span style={{ fontSize: "0.75em", padding: "0.05rem 0.45rem", borderRadius: "0.6rem", color: "#3a2c00", background: "linear-gradient(90deg, #f6d365, #f0a020)" }}>
+                        {vipText(sourceAccount.vip)}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ color: "#3fb950", fontSize: "0.85em" }}>● {t("accountOnline")}</span>
+                </div>
+              ) : (
+                <div style={{ opacity: 0.75, lineHeight: 1.5 }}>{t("accountOffline")}</div>
+              )}
+            </PanelSectionRow>
+          )}
+          <PanelSectionRow><div style={{ width: "100%", maxHeight: "55vh", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, padding: "0.65rem", boxSizing: "border-box", color: theme.text, background: theme.bg, border: "1px solid #34353b", borderRadius: 5 }}>{t(`auth_${settingsSource}` as any)}{settingsSource !== "qq" && settingsSource !== "ncm" && <div style={{ marginTop: "0.75rem", color: "#f0c36e" }}>{t("authNotConnected")}</div>}</div></PanelSectionRow>
           <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("sources")}>{t("back")}</ButtonItem></PanelSectionRow>
         </>}
 

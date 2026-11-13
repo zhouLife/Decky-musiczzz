@@ -15,7 +15,7 @@ from deckyfix import park_reader_at_eof
 # 前端可调用的 bridge 方法(= RPC 契约面)。增删这里必须同步改 src/api.ts。
 CALLABLES = frozenset(
     """
-    set_provider get_provider login logout get_account
+    set_provider get_provider login logout get_account get_account_for
     scan_local_library
     play_queue get_playback play_radio fm_trash like_current like_state
     get_comments get_user_assets add_to_playlist fav_playlist
