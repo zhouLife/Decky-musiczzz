@@ -7,7 +7,11 @@ import os
 import decky
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
-PROVIDERS = (None, "qq", "ncm")
+PROVIDERS = (None, "qq", "ncm", "radiobrowser")
+# 音源能力表:新增音源在此登记,业务代码不再散写 ("qq", "ncm") 字面量。
+CREDENTIAL_PROVIDERS = ("qq", "ncm")  # 凭证经 accounts 持久化、启动注入、恢复出厂时清理
+NO_AUTH_PROVIDERS = ("radiobrowser",)  # 无账号体系:选中即视为已登录,不走扫码登录流程
+ACCOUNT_STATUS_PROVIDERS = ("qq", "ncm", "radiobrowser")  # 齿轮设置页可查实时账号状态
 PLAY_MODES = ("list_loop", "single_loop", "shuffle")
 QUALITIES = ("standard", "high", "lossless")
 LANGUAGES = ("zh", "en")  # UI language; None in settings = follow system
@@ -110,7 +114,7 @@ def normalize_settings(value):
     }
     accounts = data.get("accounts")
     if isinstance(accounts, dict):
-        for name in ("qq", "ncm"):
+        for name in CREDENTIAL_PROVIDERS:
             cred = accounts.get(name)
             if not isinstance(cred, (dict, str)) or not cred:
                 continue

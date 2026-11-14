@@ -86,7 +86,9 @@ class ProviderRPC:
         # 解决"settings 预设了 provider、首次加载 UI 拿到了但进程没起"的问题。
         which = self.settings.get("provider")
         await self._ensure_provider(which)
-        logged_in = bool((self.settings.get("accounts") or {}).get(which))
+        logged_in = which in music_settings.NO_AUTH_PROVIDERS or bool(
+            (self.settings.get("accounts") or {}).get(which)
+        )
         log("bridge", "own", "debug", f"get_provider -> {which} loggedIn={logged_in}")
         return {"provider": which, "loggedIn": logged_in, "error": self.provider_error}
 
@@ -116,7 +118,7 @@ class ProviderRPC:
     async def get_account_for(self, which: str) -> dict:
         # 音源设置页(齿轮)用:查指定已接入音源的真实登录状态,不要求它是当前音源。
         # 未登录 / provider 未就绪 / 平台未接入一律回 {},前端按未登录渲染。
-        if which not in ("qq", "ncm"):
+        if which not in music_settings.ACCOUNT_STATUS_PROVIDERS:
             return {}
         try:
             r = await self.provider.request("account", provider=which)

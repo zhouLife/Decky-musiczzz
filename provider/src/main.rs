@@ -14,6 +14,7 @@ use wire::{log_json, ErrorCode, LogLevel};
 mod lyric;
 mod ncm;
 mod qq;
+mod radiobrowser;
 
 /// 单写出通道:响应、事件、日志都汇到这里,由一个任务按行写 socket,避免并发写乱帧。
 pub type Out = mpsc::UnboundedSender<String>;
@@ -47,6 +48,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let out = writer(wr);
     let mut ncm = ncm::Ncm::new(state_dir.as_deref());
     let mut qq = qq::Qq::new(state_dir.as_deref(), debug);
+    let mut radiobrowser = radiobrowser::RadioBrowser::new();
     while let Some(line) = wire::read_frame(&mut reader, &mut frame).await? {
         let Ok(req) = wire::parse_request(&line) else {
             let _ = out.send(log_json(
@@ -59,16 +61,23 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         if debug {
             let _ = out.send(log_json(LogLevel::Debug, "cmd", "request received"));
         }
-        route(&mut ncm, &mut qq, &out, req);
+        route(&mut ncm, &mut qq, &mut radiobrowser, &out, req);
     }
     Ok(())
 }
 
 /// 按请求的音源标签分发;缺失或未知音源一律 invalid_request,不回显输入。
-fn route(ncm: &mut ncm::Ncm, qq: &mut qq::Qq, out: &Out, req: wire::Request) {
+fn route(
+    ncm: &mut ncm::Ncm,
+    qq: &mut qq::Qq,
+    radiobrowser: &mut radiobrowser::RadioBrowser,
+    out: &Out,
+    req: wire::Request,
+) {
     match req.provider.as_deref() {
         Some("ncm") => ncm.receive(out, req),
         Some("qq") => qq.receive(out, req),
+        Some("radiobrowser") => radiobrowser.receive(out, req),
         _ => {
             let _ = out.send(wire::err(
                 req.id,

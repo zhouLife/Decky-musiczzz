@@ -26,13 +26,16 @@ import { theme } from "./ui/theme";
 
 // QAM 单面板状态机:loading 初始拉取 → pick 选源 → (qq)qqmethod 选登录方式 → qr 扫码 → account 已登录。
 type View = "loading" | "pick" | "sources" | "sourceSettings" | "qqmethod" | "qr" | "account";
-type SourceId = "qq" | "ncm" | "kugou" | "spotify" | "apple" | "youtube" | "deezer" | "soundcloud";
+type SourceId = "qq" | "ncm" | "radiobrowser" | "kugou" | "spotify" | "apple" | "youtube" | "deezer" | "soundcloud";
 const SOURCES: { id: SourceId; label: string; ready: boolean }[] = [
   { id: "qq", label: "QQ音乐", ready: true }, { id: "ncm", label: "网易云音乐", ready: true },
+  { id: "radiobrowser", label: "Radio Browser", ready: true },
   { id: "kugou", label: "酷狗音乐", ready: false }, { id: "spotify", label: "Spotify", ready: false },
   { id: "apple", label: "Apple Music", ready: false }, { id: "youtube", label: "YouTube Music", ready: false },
   { id: "deezer", label: "Deezer", ready: false }, { id: "soundcloud", label: "SoundCloud", ready: false },
 ];
+// 齿轮页可显示实时账号状态的音源(与后端 ACCOUNT_STATUS_PROVIDERS 对应)
+const STATUS_SOURCES: SourceId[] = ["qq", "ncm", "radiobrowser"];
 
 // 终态(回登录入口):超时 / 拒绝 / 失败。done 单独处理(转账号页)。
 const TERMINAL: LoginStatus[] = [LoginStatus.Timeout, LoginStatus.Refuse, LoginStatus.Error];
@@ -82,16 +85,18 @@ export function QAM() {
   const setQuality = (q: Quality | null) => ((S.quality = q), sqa(q));
   const [confirmData, setConfirmData] = useState(false);
 
-  // 齿轮设置页:已接入平台(qq/ncm)打开时拉取该平台真实账号状态
+  // 齿轮设置页:可查状态的平台打开时拉取该平台真实账号状态
   const openSourceSettings = async (id: SourceId) => {
     setSettingsSource(id);
     setSourceAccount(null);
     setView("sourceSettings");
-    if (id === "qq" || id === "ncm") {
+    if (STATUS_SOURCES.includes(id)) {
       try {
-        setSourceAccount(await api.getAccountFor(id));
+        const acc = await api.getAccountFor(id as "qq" | "ncm" | "radiobrowser");
+        // 无账号音源不依赖进程应答:查不到也按“就绪”展示,避免误报未登录
+        setSourceAccount(acc?.nickname || id !== "radiobrowser" ? acc : { nickname: "Radio Browser", avatar: "", vip: "" });
       } catch {
-        setSourceAccount(null);
+        setSourceAccount(id === "radiobrowser" ? { nickname: "Radio Browser", avatar: "", vip: "" } : null);
       }
     }
   };
@@ -287,7 +292,7 @@ export function QAM() {
 
         {view === "sourceSettings" && <>
           <PanelSectionRow><div style={{ fontWeight: 600 }}>{SOURCES.find(s => s.id === settingsSource)?.label} · {t("sourceSettings")}</div></PanelSectionRow>
-          {(settingsSource === "qq" || settingsSource === "ncm") && (
+          {STATUS_SOURCES.includes(settingsSource) && (
             <PanelSectionRow>
               {sourceAccount?.nickname ? (
                 <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
@@ -309,7 +314,7 @@ export function QAM() {
               )}
             </PanelSectionRow>
           )}
-          <PanelSectionRow><div style={{ width: "100%", maxHeight: "55vh", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, padding: "0.65rem", boxSizing: "border-box", color: theme.text, background: theme.bg, border: "1px solid #34353b", borderRadius: 5 }}>{t(`auth_${settingsSource}` as any)}{settingsSource !== "qq" && settingsSource !== "ncm" && <div style={{ marginTop: "0.75rem", color: "#f0c36e" }}>{t("authNotConnected")}</div>}</div></PanelSectionRow>
+          <PanelSectionRow><div style={{ width: "100%", maxHeight: "55vh", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, padding: "0.65rem", boxSizing: "border-box", color: theme.text, background: theme.bg, border: "1px solid #34353b", borderRadius: 5 }}>{t(`auth_${settingsSource}` as any)}{!STATUS_SOURCES.includes(settingsSource) && <div style={{ marginTop: "0.75rem", color: "#f0c36e" }}>{t("authNotConnected")}</div>}</div></PanelSectionRow>
           <PanelSectionRow><ButtonItem layout="below" onClick={() => setView("sources")}>{t("back")}</ButtonItem></PanelSectionRow>
         </>}
 

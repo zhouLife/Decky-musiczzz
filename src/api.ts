@@ -52,7 +52,7 @@ export function vipText(code: string): string {
   return annual ? t(key as any) + t("vipAnnual") : t(key as any);
 }
 
-export type Provider = null | "qq" | "ncm"; // null = 无
+export type Provider = null | "qq" | "ncm" | "radiobrowser"; // null = 无
 export type LoginType = "qq" | "wx"; // 仅 QQ 用(手机QQ / 微信);ncm 忽略
 // 归一化歌曲(bridge/UI 统一用);各 provider 把自己的原始字段映射到这里。
 export type Song = {
@@ -142,7 +142,7 @@ export const api = {
   login: callable<[loginType: LoginType | null], void>("login"),
   logout: callable<[], void>("logout"),
   getAccount: callable<[], Account>("get_account"),
-  getAccountFor: callable<[which: "qq" | "ncm"], Account>("get_account_for"),
+  getAccountFor: callable<[which: "qq" | "ncm" | "radiobrowser"], Account>("get_account_for"),
   searchSongs: callable<[keyword: string, offset: number], SearchResult>("search_songs"),
   searchPlaylists: callable<[keyword: string, offset: number], PlaylistsResult>("search_playlists"),
   searchAlbums: callable<[keyword: string, offset: number], AlbumsResult>("search_albums"),

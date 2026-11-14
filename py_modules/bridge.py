@@ -130,7 +130,7 @@ class Bridge(Supervision, ProviderRPC, PlaybackRPC, LocalLibraryRPC):
         if sel is not None:
             try:  # best-effort:登出当前源,并清掉 provider 进程内两个音源的凭证
                 await self.provider.request("logout")
-                for which in ("qq", "ncm"):
+                for which in music_settings.CREDENTIAL_PROVIDERS:
                     if self._is_selected(sel):
                         await self.provider.request(
                             "set_credential", {"cred": None}, provider=which

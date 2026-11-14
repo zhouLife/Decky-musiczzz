@@ -1,6 +1,6 @@
 {
   "name": "decky-musiczzz",
-  "version": "0.1.20",
+  "version": "0.2.0",
   "description": "Steam Deck Game Mode music player ported from QPlayer",
   "type": "module",
   "packageManager": "pnpm@11.3.0",

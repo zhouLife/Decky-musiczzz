@@ -4,6 +4,7 @@ import { Provider, api } from "./api";
 import { ErrorBanner } from "./ErrorBanner";
 import { NCMApp } from "./apps/ncm/NCMApp";
 import { QQApp } from "./apps/qq/QQApp";
+import { RadioApp } from "./apps/radio/RadioApp";
 import { getLanguage, subscribeLanguage, t } from "./i18n";
 import { usePlayer } from "./player/usePlayer";
 import { onProviderChanged } from "./providerChange";
@@ -90,6 +91,8 @@ export function Page() {
           <QQApp />
         ) : provider === "ncm" ? (
           <NCMApp />
+        ) : provider === "radiobrowser" ? (
+          <RadioApp />
         ) : (
           <LocalApp />
         )}
